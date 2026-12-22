@@ -1,18 +1,10 @@
 # Notes
 
----
+Study notes on *Writing an Interpreter in Go*, taken in 2020 while reading the first two chapters.
 
-for important points from the reading.
-
----
-
-## Table of Contents
-
-- [introduction](0.md)
+- [Introduction](0.md)
 - [1. Lexing](1.md)
 - [2. Parsing](2.md)
-- [3. Evaluation](3.md)
-- [4. Extending the Interpreter](4.md)
-- [5. Going Further](5.md)
 
----
+The notes describe the code as it was at that time. For how the interpreter works today, see the
+[README](../README.md) and the [decision records](../docs/decisions).
