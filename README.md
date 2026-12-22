@@ -1,26 +1,106 @@
 # interpreter-go
 
-An interpreter for Gopher, a small language that starts from Monkey, the language built in
-[*Writing an Interpreter in Go*](https://interpreterbook.com/) by Thorsten Ball.
+[![CI](https://github.com/TangoEnSkai/interpreter-go/actions/workflows/ci.yml/badge.svg)](https://github.com/TangoEnSkai/interpreter-go/actions/workflows/ci.yml)
 
-> **Status:** work in progress. The REPL prints tokens; expressions are not parsed or evaluated yet.
-> See the [roadmap](https://github.com/TangoEnSkai/interpreter-go/issues/9).
+An interpreter for Gopher, a small functional language, written in Go without dependencies.
 
-## Run it
+Gopher starts from Monkey, the language built in [*Writing an Interpreter in Go*](https://interpreterbook.com/)
+by Thorsten Ball, and goes its own way from there. The code here is not the book's code.
 
-```sh
-go run ./cmd/gopher
+```gopher
+let map = fn(list, f) {
+  if (len(list) == 0) { return [] }
+  let go = fn(i, acc) {
+    if (i == len(list)) { acc } else { go(i + 1, push(acc, f(list[i]))) }
+  }
+  go(0, [])
+}
+
+let adder = fn(n) { fn(x) { x + n } }
+
+map([1, 2, 3], adder(10))    // => [11, 12, 13]
 ```
 
-## Layout
+## Install
 
-| Path | Contents |
+```sh
+go install github.com/TangoEnSkai/interpreter-go/cmd/gopher@latest
+```
+
+This needs Go 1.24 or newer.
+
+## Use
+
+```sh
+gopher                             # interactive prompt
+gopher examples/quicksort.gopher   # run a file
+gopher -e '1 + 2 * 3'              # run code and print its value
+echo 'puts("hi")' | gopher         # run a program from a pipe
+```
+
+Errors name the place they come from:
+
+```
+$ gopher -e 'let x = 1; x + y'
+-e:1:16: undefined name y
+```
+
+The exit status is 0 on success, 1 if the program has an error, and 2 for usage errors and unreadable files.
+
+## The language in a minute
+
+```gopher
+// Values: integers, booleans, strings, null, arrays, hashes and functions.
+let user = {"name": "Ada", "langs": ["en", "fr"]}
+user["name"] + "!"           // => "Ada!"
+user["langs"][1]             // => "fr"
+user["age"]                  // => null
+
+// if is an expression, and so is a function.
+let sign = fn(n) { if (n < 0) { -1 } else if (n == 0) { 0 } else { 1 } }
+sign(-7)                     // => -1
+
+// Values never change. push returns a new array.
+let a = [1, 2]
+push(a, 3)                   // => [1, 2, 3]
+a                            // => [1, 2]
+
+// Mistakes are errors, not surprises.
+1 + "1"                      // error: operator + is not defined for integer and string
+```
+
+The [language reference](docs/language.md) has the details, and [`examples/`](examples) has complete programs.
+
+## How it works
+
+```
+source text ──lexer──▶ tokens ──parser──▶ syntax tree ──evaluator──▶ value
+```
+
+| Package | Responsibility |
 |---|---|
-| `cmd/gopher` | the command |
-| `internal/token`, `internal/lexer` | tokens and the scanner |
-| `internal/ast`, `internal/parser` | syntax tree and parser |
-| `internal/repl` | interactive prompt |
-| `notes` | study notes from the book |
+| [`internal/token`](internal/token) | token types and source positions |
+| [`internal/lexer`](internal/lexer) | text to tokens |
+| [`internal/ast`](internal/ast) | the syntax tree |
+| [`internal/parser`](internal/parser) | tokens to syntax tree, syntax errors |
+| [`internal/object`](internal/object) | values and scopes |
+| [`internal/evaluator`](internal/evaluator) | runs a syntax tree, built-in functions |
+| [`internal/repl`](internal/repl) | the interactive prompt |
+| [`cmd/gopher`](cmd/gopher) | the command |
 
-The book's sample code is not included. Download it from
-[interpreterbook.com](https://interpreterbook.com/waiig_code_1.7.zip).
+The decisions behind this design are recorded in [`docs/decisions`](docs/decisions).
+
+## Develop
+
+```sh
+go test ./...                                         # unit tests, examples, and the code in the docs
+go test -run '^$' -fuzz FuzzParse ./internal/parser   # fuzz the parser
+go test -run '^$' -fuzz FuzzRun ./internal/evaluator  # fuzz the evaluator
+golangci-lint run
+```
+
+[`notes/`](notes) contains study notes on the first chapters of the book.
+
+## License
+
+[MIT](LICENSE)
