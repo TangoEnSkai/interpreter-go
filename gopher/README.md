@@ -14,6 +14,15 @@ Nothing fixed yet, though.
 
 ---
 
+## Run
+
+```bash
+go run ./gopher     # from the repository root, starts the REPL
+go test ./gopher/...
+```
+
+---
+
 ## Status
 
 - Evolve Monkey to Gopher interpreter implementation (TBD) 

@@ -81,7 +81,12 @@ func (p *Parser) ParseProgram() *ast.Program {
 func (p *Parser) parseStatement() ast.Statement {
 	switch p.curToken.Type {
 	case token.LET:
-		return p.parseLetStatement()
+		// Return an untyped nil: a nil *ast.LetStatement in the interface would
+		// not equal nil, and ParseProgram would add the broken statement.
+		if stmt := p.parseLetStatement(); stmt != nil {
+			return stmt
+		}
+		return nil
 	case token.RETURN:
 		return p.parseReturnStatement()
 	default:
@@ -117,26 +122,31 @@ func (p *Parser) parseLetStatement() *ast.LetStatement {
 	// for example, if we have `let x = 1 + 2 + 3;`, this iteration scans
 	// after `=` until we get `;`
 	// TODO: we are skipping the expressions until we encounter a semicolon
-	for !p.curTokenIs(token.SEMICOLON) {
-		p.nextToken()
-	}
+	p.skipToSemicolon()
 
 	return stmt
 }
 
 func (p *Parser) parseReturnStatement() *ast.ReturnStatement {
 	stmt := &ast.ReturnStatement{
-		Token:       p.curToken,
+		Token: p.curToken,
 	}
 
 	p.nextToken()
 
 	// TODO: we are skipping the expressions until we encounter a semicolon
-	for !p.curTokenIs(token.SEMICOLON) {
-		p.nextToken()
-	}
+	p.skipToSemicolon()
 
 	return stmt
+}
+
+// skipToSemicolon advances to the end of the statement. The end of the input
+// also ends it: the lexer keeps returning `token.EOF` from there, so waiting
+// for a missing semicolon would never return.
+func (p *Parser) skipToSemicolon() {
+	for !p.curTokenIs(token.SEMICOLON) && !p.curTokenIs(token.EOF) {
+		p.nextToken()
+	}
 }
 
 // `curTokenIs` is a method that does the same job as:
