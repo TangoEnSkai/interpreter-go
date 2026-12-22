@@ -1,0 +1,12 @@
+version: "2"
+
+linters:
+  enable:
+    - errorlint
+    - misspell
+    - unconvert
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
