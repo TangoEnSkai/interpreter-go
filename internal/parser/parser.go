@@ -48,7 +48,7 @@ func (p *Parser) Errors() []string {
 
 // peekError is a method it can add an error to `errors` when the type of `peekToken`
 // does not match the expectation.
-func (p *Parser) peekError(t token.TokenType) {
+func (p *Parser) peekError(t token.Type) {
 	msg := fmt.Sprintf("expected next token to be %s, got %s instead", t, p.peekToken.Type)
 	p.errors = append(p.errors, msg)
 }
@@ -141,11 +141,11 @@ func (p *Parser) parseReturnStatement() *ast.ReturnStatement {
 
 // `curTokenIs` is a method that does the same job as:
 // `p.curToken.Type != token.EOF` as `!p.curTokenIs(token.EOF)`.
-func (p *Parser) curTokenIs(t token.TokenType) bool {
+func (p *Parser) curTokenIs(t token.Type) bool {
 	return p.curToken.Type == t
 }
 
-func (p *Parser) peekTokenIs(t token.TokenType) bool {
+func (p *Parser) peekTokenIs(t token.Type) bool {
 	return p.peekToken.Type == t
 }
 
@@ -154,7 +154,7 @@ func (p *Parser) peekTokenIs(t token.TokenType) bool {
 // by checking the type of the next token.
 // precisely, it checks the type of the `peekToken` and only if the type is correct,
 // does it advance the tokens by calling `nextToken`, which is common in parsing.
-func (p *Parser) expectPeek(t token.TokenType) bool {
+func (p *Parser) expectPeek(t token.Type) bool {
 	// checking the type of the next token
 	if p.peekTokenIs(t) {
 		p.nextToken()
