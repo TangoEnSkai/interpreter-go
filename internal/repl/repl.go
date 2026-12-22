@@ -1,36 +1,97 @@
-// repl/repl.go
-
+// Package repl implements the interactive prompt.
 package repl
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 
-	"github.com/TangoEnSkai/interpreter-go/internal/lexer"
-	"github.com/TangoEnSkai/interpreter-go/internal/token"
+	"github.com/TangoEnSkai/interpreter-go/internal/evaluator"
+	"github.com/TangoEnSkai/interpreter-go/internal/object"
+	"github.com/TangoEnSkai/interpreter-go/internal/parser"
 )
 
-const PROMPT = "ʕ ◔ϖ◔ʔ >> "
+const (
+	prompt     = "ʕ◔ϖ◔ʔ >> "
+	promptMore = "      .. "
+)
 
-func Start(in io.Reader, out io.Writer) error {
-	scanner := bufio.NewScanner(in)
-
+// Run reads programs from in until it ends, and prints their results and errors
+// to out. All programs share one environment. A program that is incomplete at
+// the end of a line continues on the next one; an empty line gives up on it.
+//
+// The error is non-nil only if reading or writing fails.
+func Run(in io.Reader, out io.Writer) error {
+	r := &repl{
+		in:   bufio.NewReader(in),
+		out:  out,
+		env:  object.NewEnvironment(nil),
+		eval: evaluator.New(out),
+	}
 	for {
-		if _, err := fmt.Fprint(out, PROMPT); err != nil {
-			return err
-		}
-		if !scanner.Scan() {
-			return scanner.Err()
-		}
-
-		line := scanner.Text()
-
-		l := lexer.New(line)
-		for tok := l.NextToken(); tok.Type != token.EOF; tok = l.NextToken() {
-			if _, err := fmt.Fprintf(out, "%+v\n", tok); err != nil {
+		src, err := r.read()
+		if src != "" {
+			if err := r.run(src); err != nil {
 				return err
 			}
 		}
+		if errors.Is(err, io.EOF) {
+			// The user's own newline is missing after the last prompt.
+			_, err := fmt.Fprintln(out)
+			return err
+		}
+		if err != nil {
+			return err
+		}
 	}
+}
+
+type repl struct {
+	in   *bufio.Reader
+	out  io.Writer
+	env  *object.Environment
+	eval *evaluator.Evaluator
+}
+
+// read prompts for a program and returns its text. At the end of the input it
+// returns io.EOF, together with any text that precedes it.
+func (r *repl) read() (string, error) {
+	var src strings.Builder
+	for p := prompt; ; p = promptMore {
+		if _, err := io.WriteString(r.out, p); err != nil {
+			return "", err
+		}
+		line, err := r.in.ReadString('\n')
+		src.WriteString(line)
+		if err != nil || strings.TrimSpace(line) == "" {
+			return src.String(), err
+		}
+		_, err = parser.Parse(src.String())
+		var syntaxErr *parser.SyntaxError
+		if !errors.As(err, &syntaxErr) || !syntaxErr.Incomplete {
+			return src.String(), nil
+		}
+	}
+}
+
+// run executes a program and prints its value, unless it is null. Errors in the
+// program are printed as well; the returned error is about writing to out.
+func (r *repl) run(src string) error {
+	program, err := parser.Parse(src)
+	if err != nil {
+		_, err := fmt.Fprintln(r.out, err)
+		return err
+	}
+	value, err := r.eval.Run(program, r.env)
+	if err != nil {
+		_, err := fmt.Fprintln(r.out, err)
+		return err
+	}
+	if value == (object.Null{}) {
+		return nil
+	}
+	_, err = fmt.Fprintln(r.out, object.Inspect(value))
+	return err
 }
