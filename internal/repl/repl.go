@@ -13,21 +13,24 @@ import (
 
 const PROMPT = "ʕ ◔ϖ◔ʔ >> "
 
-func Start(in io.Reader, out io.Writer) {
+func Start(in io.Reader, out io.Writer) error {
 	scanner := bufio.NewScanner(in)
 
 	for {
-		fmt.Fprint(out, PROMPT)
-		scanned := scanner.Scan()
-		if !scanned {
-			return
+		if _, err := fmt.Fprint(out, PROMPT); err != nil {
+			return err
+		}
+		if !scanner.Scan() {
+			return scanner.Err()
 		}
 
 		line := scanner.Text()
 
 		l := lexer.New(line)
 		for tok := l.NextToken(); tok.Type != token.EOF; tok = l.NextToken() {
-			fmt.Fprintf(out, "%+v\n", tok)
+			if _, err := fmt.Fprintf(out, "%+v\n", tok); err != nil {
+				return err
+			}
 		}
 	}
 }

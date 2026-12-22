@@ -1,10 +1,11 @@
 package parser_test
 
 import (
+	"testing"
+
 	"github.com/TangoEnSkai/interpreter-go/internal/ast"
 	"github.com/TangoEnSkai/interpreter-go/internal/lexer"
 	"github.com/TangoEnSkai/interpreter-go/internal/parser"
-	"testing"
 )
 
 const (

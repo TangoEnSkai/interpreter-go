@@ -15,5 +15,8 @@ func main() {
 	}
 
 	fmt.Printf("Hello %s! This is the Gopher programming language!\n", user.Username)
-	repl.Start(os.Stdin, os.Stdout)
+	if err := repl.Start(os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "gopher:", err)
+		os.Exit(1)
+	}
 }
