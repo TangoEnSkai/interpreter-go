@@ -1,0 +1,14 @@
+// The first Fibonacci numbers, computed twice: naively, and with an
+// accumulator that carries the last two numbers along.
+let fib = fn(n) {
+  if (n < 2) { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+let fast = fn(n) {
+  let step = fn(i, a, b) {
+    if (i == n) { a } else { step(i + 1, b, a + b) }
+  }
+  step(0, 0, 1)
+}
+
+puts(fib(20), fast(20), fast(90))

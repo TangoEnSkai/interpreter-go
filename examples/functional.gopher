@@ -1,0 +1,21 @@
+// map, filter and reduce are ordinary functions.
+let reduce = fn(list, acc, f) {
+  if (len(list) == 0) { return acc }
+  reduce(rest(list), f(acc, first(list)), f)
+}
+let map = fn(list, f) {
+  reduce(list, [], fn(acc, x) { push(acc, f(x)) })
+}
+let filter = fn(list, keep) {
+  reduce(list, [], fn(acc, x) { if (keep(x)) { push(acc, x) } else { acc } })
+}
+let range = fn(from, to) {
+  let go = fn(acc, i) { if (i == to) { acc } else { go(push(acc, i), i + 1) } }
+  go([], from)
+}
+
+let numbers = range(1, 11)
+let even = filter(numbers, fn(n) { n % 2 == 0 })
+puts(even)
+puts(map(even, fn(n) { n * n }))
+puts(reduce(numbers, 0, fn(a, b) { a + b }))

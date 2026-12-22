@@ -1,0 +1,16 @@
+// Gopher has no loops. Repetition is recursion.
+let fizzbuzz = fn(i, n) {
+  if (i > n) { return }
+  if (i % 15 == 0) {
+    puts("FizzBuzz")
+  } else if (i % 3 == 0) {
+    puts("Fizz")
+  } else if (i % 5 == 0) {
+    puts("Buzz")
+  } else {
+    puts(i)
+  }
+  fizzbuzz(i + 1, n)
+}
+
+fizzbuzz(1, 15)
