@@ -1,128 +1,209 @@
-package parser_test
+package parser
 
 import (
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/TangoEnSkai/interpreter-go/internal/ast"
-	"github.com/TangoEnSkai/interpreter-go/internal/lexer"
-	"github.com/TangoEnSkai/interpreter-go/internal/parser"
+	"github.com/TangoEnSkai/interpreter-go/internal/token"
 )
 
-const (
-	// `letInput` is used for simple string mock rather than having an actual mock or stub out lexer and
-	// provide source code as input instead of tokens:
-	// - this makes more readable / understandable
-	// - also we can separate our concern on the fact that
-	//   lexer can blow up the test for the parser and generate unneeded noise
-	letInput = `
-let x = 5;
-let y = 10;
-let foobar = 838383;
-`
-	returnInput = `
-return 5;
-return 10;
-return 993322;
-`
-)
-
-func TestLetStatements(t *testing.T) {
-	input := letInput
-
-	l := lexer.New(input)
-	p := parser.New(l)
-
-	program := p.ParseProgram()
-	checkParserErrors(t, p)
-	if program == nil {
-		t.Fatalf("ParseProgram() returned nil")
+// parse calls Parse and fails the test if it does not return, which is how the
+// first version of this parser reacted to a missing semicolon.
+func parse(t *testing.T, src string) (*ast.Program, error) {
+	t.Helper()
+	type result struct {
+		program *ast.Program
+		err     error
 	}
-	if len(program.Statements) != 3 {
-		t.Fatalf("program.Statements does not contain 3 statements, got=%d", len(program.Statements))
+	done := make(chan result, 1)
+	go func() {
+		program, err := Parse(src)
+		done <- result{program, err}
+	}()
+	select {
+	case r := <-done:
+		return r.program, r.err
+	case <-time.After(10 * time.Second):
+		t.Fatalf("Parse does not terminate")
+		return nil, nil
 	}
+}
 
+func TestParse(t *testing.T) {
+	// want is the program printed with explicit parentheses, one statement per
+	// line.
+	tests := []struct{ name, src, want string }{
+		{"empty", "", ""},
+		{"only semicolons", ";;", ""},
+
+		{"let", "let x = 5;", "let x = 5;"},
+		{"let without semicolon", "let x = 5", "let x = 5;"},
+		{"return", "return 5;", "return 5;"},
+		{"return without value", "return;", "return;"},
+		{"return before brace", "fn() { return }", "fn() { return; };"},
+		{"newline ends a statement", "let x = 1\nlet y = 2\nx", "let x = 1;\nlet y = 2;\nx;"},
+		{"semicolons on one line", "1; 2; 3", "1;\n2;\n3;"},
+
+		{"literals", `[1, true, false, null, "a\"b"]`, `[1, true, false, null, "a\"b"];`},
+		{"prefix", "!-a", "(!(-a));"},
+		{"sum is left associative", "a + b - c", "((a + b) - c);"},
+		{"product is left associative", "a * b / c % d", "(((a * b) / c) % d);"},
+		{"product before sum", "a + b * c - d", "((a + (b * c)) - d);"},
+		{"sum before comparison", "a + 1 < b * 2", "((a + 1) < (b * 2));"},
+		{"comparison before equality", "a <= b == c >= d", "((a <= b) == (c >= d));"},
+		{"equality before and", "a == b && c != d", "((a == b) && (c != d));"},
+		{"and before or", "a || b && c || d", "((a || (b && c)) || d);"},
+		{"prefix before product", "-a * !b", "((-a) * (!b));"},
+		{"postfix before prefix", "-a[0](1)", "(-a[0](1));"},
+		{"parentheses", "(a + b) * c", "((a + b) * c);"},
+
+		{"call", "f(1, a + b, g())", "f(1, (a + b), g());"},
+		{"call of a literal", "fn(x) { x }(5)", "fn(x) { x; }(5);"},
+		{"index", "a[1 + 1][b]", "a[(1 + 1)][b];"},
+		{"function", "fn(a, b) { a; b }", "fn(a, b) { a; b; };"},
+		{"empty function", "fn() {}", "fn() { };"},
+		{"if", "if (a < b) { a }", "if ((a < b)) { a; };"},
+		{"if else", "if (a) { b } else { c }", "if (a) { b; } else { c; };"},
+		{"else if", "if (a) { b } else if (c) { d } else { e }", "if (a) { b; } else { if (c) { d; } else { e; }; };"},
+		{"if as operand", "1 + if (a) { b }", "(1 + if (a) { b; });"},
+		{"hash", `{"a": 1, b: 2 + 3, 4: {}}`, `{"a": 1, b: (2 + 3), 4: {}};`},
+		{"trailing commas", "[1, 2,]; f(a,); {1: 2,}", "[1, 2];\nf(a);\n{1: 2};"},
+
+		{"operator on a new line starts a statement", "a\n-b", "a;\n(-b);"},
+		{"parenthesis on a new line starts a statement", "a\n(b)", "a;\nb;"},
+		{"bracket on a new line starts a statement", "a\n[b]", "a;\n[b];"},
+		{"operator at the end of a line continues", "a +\nb", "(a + b);"},
+		{"newlines inside brackets", "(a\n+ b\n)\n[\n1\n,\n2\n]", "(a + b);\n[1, 2];"},
+		{"newlines in a block inside brackets", "f(fn() {\na\n-b\n})", "f(fn() { a; (-b); });"},
+		{"else on a new line", "if (a) { b }\nelse { c }", "if (a) { b; } else { c; };"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			program, err := parse(t, tt.src)
+			if err != nil {
+				t.Fatalf("Parse(%q): %v", tt.src, err)
+			}
+			got := program.String()
+			if got != tt.want {
+				t.Errorf("Parse(%q)\n got %s\nwant %s", tt.src, got, tt.want)
+			}
+			again, err := parse(t, got)
+			if err != nil {
+				t.Fatalf("parsing the printed program %q: %v", got, err)
+			}
+			if again.String() != got {
+				t.Errorf("printed program changes when parsed again\n got %s\nwant %s", again, got)
+			}
+		})
+	}
+}
+
+func TestParseErrors(t *testing.T) {
 	tests := []struct {
-		expectedIdentifier string
+		name, src  string
+		want       []string
+		incomplete bool
 	}{
-		{"x"},
-		{"y"},
-		{"foobar"},
-	}
+		{name: "missing name", src: "let 5;", want: []string{"1:5: expected identifier, found 5"}},
+		{name: "missing assign", src: "let x 5;", want: []string{"1:7: expected =, found 5"}},
+		{name: "keyword as name", src: "let if = 5;", want: []string{"1:5: expected identifier, found if"}},
+		{name: "missing operand", src: "1 + ;", want: []string{"1:5: expected an expression, found ;"}},
+		{name: "two expressions on a line", src: "1 2", want: []string{"1:3: expected ; or a new line, found 2"}},
+		{name: "stray brace", src: "}", want: []string{"1:1: expected an expression, found }"}},
+		{name: "missing comma", src: "[1 2]", want: []string{"1:4: expected , or ], found 2"}},
+		{name: "missing hash value", src: "{1}", want: []string{"1:3: expected :, found }"}},
+		{name: "integer too large", src: "9223372036854775808", want: []string{"1:1: integer 9223372036854775808 is too large"}},
+		{name: "duplicate parameter", src: "fn(a, a) {}", want: []string{"1:7: duplicate parameter a"}},
+		{name: "parameter is not a name", src: "fn(1) {}", want: []string{"1:4: expected identifier, found 1"}},
+		{name: "illegal token", src: "1 + @", want: []string{"1:5: unexpected character '@'"}},
+		{name: "unterminated string", src: `"abc`, want: []string{"1:1: string is not terminated"}},
 
-	for i, tt := range tests {
-		stmt := program.Statements[i]
-		if !testLetStatement(t, stmt, tt.expectedIdentifier) {
-			return
-		}
+		{name: "one error per statement", src: "let 1 = 2\nlet x = \nlet ok = 3\nlet = 4",
+			want: []string{"1:5: expected identifier, found 1", "3:1: expected an expression, found let", "4:5: expected identifier, found ="}},
+		{name: "recovery inside a block", src: "fn() {\nlet 1\nlet 2\n}\nlet 3",
+			want: []string{"2:5: expected identifier, found 1", "3:5: expected identifier, found 2", "5:5: expected identifier, found 3"}},
+		{name: "recovery skips nested braces", src: "let 1 = fn() { a; b }; let 2",
+			want: []string{"1:5: expected identifier, found 1", "1:28: expected identifier, found 2"}},
+
+		{name: "incomplete let", src: "let x =", want: []string{"1:8: expected an expression, found end of input"}, incomplete: true},
+		{name: "incomplete block", src: "fn() {\n1", want: []string{"2:2: expected }, found end of input"}, incomplete: true},
+		{name: "incomplete call", src: "f(1,", want: []string{"1:5: expected an expression, found end of input"}, incomplete: true},
+		{name: "an earlier error is not incomplete", src: "fn() {\nlet 1", want: []string{"2:5: expected identifier, found 1", "2:6: expected }, found end of input"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			program, err := parse(t, tt.src)
+			var syntaxErr *SyntaxError
+			if !errors.As(err, &syntaxErr) {
+				t.Fatalf("Parse(%q) = %v, %v; want a SyntaxError", tt.src, program, err)
+			}
+			if want := strings.Join(tt.want, "\n"); err.Error() != want {
+				t.Errorf("Parse(%q)\n got %s\nwant %s", tt.src, err, want)
+			}
+			if syntaxErr.Incomplete != tt.incomplete {
+				t.Errorf("Incomplete = %v, want %v", syntaxErr.Incomplete, tt.incomplete)
+			}
+		})
 	}
 }
 
-// testLetStatement is a helper function to support the main test function for LetStatement.
-// this may look like an over-engineering to use a separate function, but we'll need this to make our test cases
-// more readable.
-func testLetStatement(t *testing.T, s ast.Statement, name string) bool {
-	if s.TokenLiteral() != "let" {
-		t.Errorf("s.TokenLiteral not 'let'. got=%q", s.TokenLiteral())
-		return false
+func TestErrorCountIsLimited(t *testing.T) {
+	_, err := parse(t, strings.Repeat("let 1\n", 1000))
+	var syntaxErr *SyntaxError
+	if !errors.As(err, &syntaxErr) || len(syntaxErr.Errors) != maxErrors {
+		t.Errorf("got %v, want %d errors", err, maxErrors)
 	}
-
-	letStmt, ok := s.(*ast.LetStatement)
-	if !ok {
-		t.Errorf("s not *ast.LetStatement. got=%T", s)
-		return false
-	}
-
-	if letStmt.Name.Value != name {
-		t.Errorf("letStmt.Name.Value not '%s'. got=%s", name, letStmt.Name.Value)
-		return false
-	}
-
-	if letStmt.Name.TokenLiteral() != name {
-		t.Errorf("letStmt.Name not '%s'. got=%s", name, letStmt.Name)
-		return false
-	}
-
-	return true
 }
 
-// checkParserErrors checks the parser for errors and if it has any,
-// it prints them as test errors and stops the execution of the current test.
-func checkParserErrors(t *testing.T, p *parser.Parser) {
-	errors := p.Errors()
-
-	if len(errors) == 0 {
-		return
+func TestNestingLimit(t *testing.T) {
+	const n = 1_000_000
+	for name, src := range map[string]string{
+		"parentheses": strings.Repeat("(", n),
+		"brackets":    strings.Repeat("[", n),
+		"hashes":      strings.Repeat("{1:", n),
+		"prefix":      strings.Repeat("-", n) + "1",
+		"infix chain": strings.Repeat("1+", n) + "1",
+		"call chain":  "f" + strings.Repeat("()", n),
+		"functions":   strings.Repeat("fn() {", n),
+		"else if":     "if (1) {}" + strings.Repeat(" else if (1) {}", n),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := parse(t, src)
+			if err == nil || !strings.Contains(err.Error(), "nested too deeply") {
+				t.Errorf("got error %.200v, want a nesting error", err)
+			}
+		})
 	}
-
-	t.Errorf("parser has %d errors", len(errors))
-
-	for _, msg := range errors {
-		t.Errorf("parser error: %q", msg)
+	if _, err := parse(t, strings.Repeat("(", 1000)+"1"+strings.Repeat(")", 1000)); err != nil {
+		t.Errorf("reasonable nesting is rejected: %v", err)
 	}
-	t.FailNow()
 }
 
-func TestReturnStatements(t *testing.T) {
-	input := returnInput
-
-	l := lexer.New(input)
-	p := parser.New(l)
-
-	program := p.ParseProgram()
-	checkParserErrors(t, p)
-
-	if len(program.Statements) != 3 {
-		t.Fatalf("program.Statements does not contain 3 statemetns. got=%d", len(program.Statements))
+func TestPositions(t *testing.T) {
+	program, err := parse(t, "let x =\n  a + b(1)[2]")
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	for _, stmt := range program.Statements {
-		returnStmt, ok := stmt.(*ast.ReturnStatement)
-		if !ok {
-			t.Errorf("stmt not *ast.returnStatement. got=%T", stmt)
-			continue
-		}
-		if returnStmt.TokenLiteral() != "return" {
-			t.Errorf("returnStmt.TokenLiteral not `return`, got=%q", returnStmt.TokenLiteral())
+	let := program.Statements[0].(*ast.LetStatement)
+	sum := let.Value.(*ast.InfixExpression)
+	index := sum.Right.(*ast.IndexExpression)
+	for _, tt := range []struct {
+		node ast.Node
+		want token.Pos
+	}{
+		{program, token.Pos{Line: 1, Column: 1}},
+		{let, token.Pos{Line: 1, Column: 1}},
+		{let.Name, token.Pos{Line: 1, Column: 5}},
+		{sum, token.Pos{Line: 2, Column: 5}},
+		{sum.Left, token.Pos{Line: 2, Column: 3}},
+		{index, token.Pos{Line: 2, Column: 11}},
+		{index.Left, token.Pos{Line: 2, Column: 8}},
+	} {
+		if got := tt.node.Pos(); got != tt.want {
+			t.Errorf("position of %s = %s, want %s", tt.node, got, tt.want)
 		}
 	}
 }
