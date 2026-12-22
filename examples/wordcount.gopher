@@ -1,0 +1,37 @@
+// Values are immutable, so counting builds a list of [word, count] pairs
+// instead of updating a table.
+let words = fn(text) {
+  let go = fn(i, word, acc) {
+    let c = text[i]
+    if (c == null || c == " ") {
+      let acc = if (word == "") { acc } else { push(acc, word) }
+      if (c == null) { acc } else { go(i + 1, "", acc) }
+    } else {
+      go(i + 1, word + c, acc)
+    }
+  }
+  go(0, "", [])
+}
+
+let count = fn(list, word) {
+  if (len(list) == 0) { return 0 }
+  count(rest(list), word) + if (first(list) == word) { 1 } else { 0 }
+}
+
+let contains = fn(list, x) {
+  len(list) > 0 && (first(list) == x || contains(rest(list), x))
+}
+
+let report = fn(all, rem, seen) {
+  if (len(rem) == 0) { return }
+  let word = first(rem)
+  if (contains(seen, word)) {
+    report(all, rest(rem), seen)
+  } else {
+    puts(word + ": " + str(count(all, word)))
+    report(all, rest(rem), push(seen, word))
+  }
+}
+
+let all = words("the quick fox and the lazy dog and the end")
+report(all, all, [])

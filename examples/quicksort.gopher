@@ -1,0 +1,24 @@
+let filter = fn(list, keep) {
+  let go = fn(rem, acc) {
+    if (len(rem) == 0) { return acc }
+    let x = first(rem)
+    go(rest(rem), if (keep(x)) { push(acc, x) } else { acc })
+  }
+  go(list, [])
+}
+
+let concat = fn(a, b) {
+  if (len(b) == 0) { a } else { concat(push(a, first(b)), rest(b)) }
+}
+
+let sort = fn(list) {
+  if (len(list) < 2) { return list }
+  let pivot = first(list)
+  let others = rest(list)
+  let smaller = sort(filter(others, fn(x) { x < pivot }))
+  let larger = sort(filter(others, fn(x) { x >= pivot }))
+  concat(push(smaller, pivot), larger)
+}
+
+puts(sort([3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]))
+puts(sort(["pear", "apple", "fig"]))
