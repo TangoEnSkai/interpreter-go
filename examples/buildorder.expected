@@ -1,0 +1,2 @@
+["text", "lexer", "tree", "parser", "fonts", "ui", "app"]
+circle: egg -> chicken -> egg

@@ -1,0 +1,18 @@
+// The prime numbers up to 100. A number is prime if no smaller prime number
+// divides it, and only those up to its square root have to be tried.
+let isDivisible = fn(n, primes, i) {
+  let p = primes[i]
+  if (p == null || p * p > n) { return false }
+  if (n % p == 0) { return true }
+  isDivisible(n, primes, i + 1)
+}
+
+let primes = fn(limit) {
+  let go = fn(n, found) {
+    if (n > limit) { return found }
+    go(n + 1, if (isDivisible(n, found, 0)) { found } else { push(found, n) })
+  }
+  go(2, [])
+}
+
+puts(primes(100))

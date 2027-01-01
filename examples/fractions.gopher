@@ -1,0 +1,22 @@
+// Sums of 1/1 + 1/2 + ... + 1/n, computed exactly. A fraction is a hash.
+let gcd = fn(a, b) { if (b == 0) { a } else { gcd(b, a % b) } }
+
+let fraction = fn(num, den) {
+  let common = gcd(num, den)
+  {"num": num / common, "den": den / common}
+}
+
+let add = fn(a, b) {
+  fraction(a["num"] * b["den"] + b["num"] * a["den"], a["den"] * b["den"])
+}
+
+let show = fn(f) { str(f["num"]) + "/" + str(f["den"]) }
+
+let harmonic = fn(n, limit, sum) {
+  if (n > limit) { return }
+  let sum = add(sum, fraction(1, n))
+  puts("H(" + str(n) + ") = " + show(sum))
+  harmonic(n + 1, limit, sum)
+}
+
+harmonic(1, 10, fraction(0, 1))

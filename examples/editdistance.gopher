@@ -1,0 +1,25 @@
+// How many letters have to be added, removed or replaced to turn one word into
+// another? The function computes a table, and only needs its latest row.
+let min = fn(a, b) { if (a < b) { a } else { b } }
+
+let distance = fn(a, b) {
+  let firstRow = fn(j, acc) { if (j > len(b)) { acc } else { firstRow(j + 1, push(acc, j)) } }
+
+  let row = fn(i, j, above, acc) {
+    if (j > len(b)) { return acc }
+    let replace = above[j - 1] + if (a[i - 1] == b[j - 1]) { 0 } else { 1 }
+    row(i, j + 1, above, push(acc, min(replace, min(above[j], last(acc)) + 1)))
+  }
+
+  let rows = fn(i, above) {
+    if (i > len(a)) { last(above) } else { rows(i + 1, row(i, 1, above, [i])) }
+  }
+  rows(1, firstRow(0, []))
+}
+
+let print = fn(a, b) { puts(a + " -> " + b + ": " + str(distance(a, b))) }
+
+print("kitten", "sitting")
+print("gopher", "golfer")
+print("same", "same")
+print("", "abc")

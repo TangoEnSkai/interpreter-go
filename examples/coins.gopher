@@ -1,0 +1,25 @@
+// In how many ways can coins add up to an amount? The function calls itself
+// with the same arguments many times, so it keeps the results in a hash. It
+// returns the number of ways, and the hash with everything it knows now.
+let coins = [1, 5, 10, 25, 50]
+
+let ways = fn(amount, i, known) {
+  if (amount == 0) { return [1, known] }
+  if (amount < 0 || i == len(coins)) { return [0, known] }
+
+  let key = amount * len(coins) + i
+  if (known[key] != null) { return [known[key], known] }
+
+  let with = ways(amount - coins[i], i, known)
+  let without = ways(amount, i + 1, with[1])
+  let total = with[0] + without[0]
+  [total, set(without[1], key, total)]
+}
+
+let print = fn(amount, known) {
+  let result = ways(amount, 0, known)
+  puts(str(amount) + " cents: " + str(result[0]) + " ways")
+  result[1]
+}
+
+print(1000, print(100, print(50, print(10, {}))))

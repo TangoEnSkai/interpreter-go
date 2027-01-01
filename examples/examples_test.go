@@ -19,8 +19,15 @@ func TestExamples(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no examples found (error: %v)", err)
 	}
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, file := range files {
 		t.Run(file, func(t *testing.T) {
+			if !strings.Contains(string(readme), "]("+file+")") {
+				t.Error("README.md does not mention this example")
+			}
 			src, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)

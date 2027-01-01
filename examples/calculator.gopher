@@ -1,0 +1,54 @@
+// Reads and computes formulas. There is one function for each level of
+// precedence. Each takes the position where it starts, and returns the value and
+// the position where it stopped.
+let digits = {"0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9}
+
+let calculate = fn(text) {
+  let skip = fn(i) { if (text[i] == " ") { skip(i + 1) } else { i } }
+
+  let number = fn(i, value) {
+    let digit = digits[text[i]]
+    if (digit == null) { [value, skip(i)] } else { number(i + 1, value * 10 + digit) }
+  }
+
+  // number, "-" factor or "(" sum ")"
+  let factor = fn(i) {
+    if (text[i] == "-") {
+      let operand = factor(skip(i + 1))
+      return [-operand[0], operand[1]]
+    }
+    if (text[i] != "(") { return number(i, 0) }
+    let inner = sum(skip(i + 1))
+    [inner[0], skip(inner[1] + 1)]
+  }
+
+  // factor, then any number of "*" factor or "/" factor
+  let product = fn(i) {
+    let go = fn(left) {
+      let operator = text[left[1]]
+      if (operator != "*" && operator != "/") { return left }
+      let right = factor(skip(left[1] + 1))
+      go([if (operator == "*") { left[0] * right[0] } else { left[0] / right[0] }, right[1]])
+    }
+    go(factor(i))
+  }
+
+  // product, then any number of "+" product or "-" product
+  let sum = fn(i) {
+    let go = fn(left) {
+      let operator = text[left[1]]
+      if (operator != "+" && operator != "-") { return left }
+      let right = product(skip(left[1] + 1))
+      go([if (operator == "+") { left[0] + right[0] } else { left[0] - right[0] }, right[1]])
+    }
+    go(product(i))
+  }
+
+  sum(skip(0))[0]
+}
+
+let print = fn(text) { puts(text + " = " + str(calculate(text))) }
+
+print("2 * (3 + 4) - 5")
+print("100 / 5 / 2")
+print("-(12 - 20) * 3")

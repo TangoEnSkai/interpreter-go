@@ -1,0 +1,41 @@
+// A Turing machine that adds 1 to a binary number. The tape is a hash from
+// positions to symbols, so it has no end in either direction.
+let blank = " "
+
+// state, symbol: what to write, where to go, and the next state
+let rules = {
+  "right 0": ["0", 1, "right"],
+  "right 1": ["1", 1, "right"],
+  "right " + blank: [blank, -1, "carry"],
+  "carry 1": ["0", -1, "carry"],
+  "carry 0": ["1", -1, "stop"],
+  "carry " + blank: ["1", -1, "stop"],
+}
+
+let read = fn(tape, i) { if (tape[i] == null) { blank } else { tape[i] } }
+
+let run = fn(tape, i, state, steps) {
+  if (state == "stop") { return [tape, steps] }
+  let rule = rules[state + " " + read(tape, i)]
+  run(set(tape, i, rule[0]), i + rule[1], rule[2], steps + 1)
+}
+
+let load = fn(text, i, tape) {
+  if (i == len(text)) { tape } else { load(text, i + 1, set(tape, i, text[i])) }
+}
+
+// The result can be one place longer than the input, on the left.
+let show = fn(tape, i, end, text) {
+  if (i == end) { return text }
+  let symbol = read(tape, i)
+  show(tape, i + 1, end, if (symbol == blank) { text } else { text + symbol })
+}
+
+let print = fn(text) {
+  let result = run(load(text, 0, {}), 0, "right", 0)
+  puts(text + " + 1 = " + show(result[0], -1, len(text), "") + " after " + str(result[1]) + " steps")
+}
+
+print("1010")
+print("1011")
+print("111")

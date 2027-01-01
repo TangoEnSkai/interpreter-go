@@ -1,0 +1,29 @@
+// Draws a triangle line by line. A place is filled if exactly one of its two
+// neighbors in the line above is filled.
+let size = 16
+
+let line = fn(above) {
+  let go = fn(i, acc) {
+    if (i == len(above)) { return acc }
+    go(i + 1, push(acc, (above[i - 1] == true) != (above[i + 1] == true)))
+  }
+  go(0, [])
+}
+
+let show = fn(cells) {
+  let go = fn(i, text) { // from the right, without spaces at the end
+    if (i < 0) { return text }
+    go(i - 1, if (cells[i]) { "*" + text } else if (text == "") { "" } else { " " + text })
+  }
+  go(len(cells) - 1, "")
+}
+
+let start = fn(i, acc) { if (i == 2 * size - 1) { acc } else { start(i + 1, push(acc, i == size - 1)) } }
+
+let draw = fn(count, cells) {
+  if (count == 0) { return }
+  puts(show(cells))
+  draw(count - 1, line(cells))
+}
+
+draw(size, start(0, []))

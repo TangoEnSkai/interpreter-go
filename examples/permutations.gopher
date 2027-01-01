@@ -1,0 +1,31 @@
+// All orders of a list: each element can come first, and is followed by all
+// orders of the others.
+let without = fn(list, i) {
+  let go = fn(j, acc) {
+    if (j == len(list)) { return acc }
+    go(j + 1, if (i == j) { acc } else { push(acc, list[j]) })
+  }
+  go(0, [])
+}
+
+let permutations = fn(list) {
+  // Adds all orders that begin with start and continue with the elements of rem.
+  let extend = fn(start, rem, acc) {
+    if (len(rem) == 0) { return push(acc, start) }
+    let try = fn(i, acc) {
+      if (i == len(rem)) { return acc }
+      try(i + 1, extend(push(start, rem[i]), without(rem, i), acc))
+    }
+    try(0, acc)
+  }
+  extend([], list, [])
+}
+
+let each = fn(list, f) {
+  if (len(list) == 0) { return }
+  f(first(list))
+  each(rest(list), f)
+}
+
+each(permutations(["a", "b", "c"]), fn(p) { puts(p[0] + p[1] + p[2]) })
+puts("5 elements: " + str(len(permutations([1, 2, 3, 4, 5]))) + " orders")

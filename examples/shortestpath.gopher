@@ -1,0 +1,40 @@
+// The shortest way through a network, by breadth-first search: first all places
+// that are one step away, then those that are two steps away, and so on.
+let roads = {
+  "A": ["B", "C"],
+  "B": ["A", "D"],
+  "C": ["A", "D", "E"],
+  "D": ["B", "C", "F"],
+  "E": ["C", "F", "G"],
+  "F": ["D", "E", "H"],
+  "G": ["E", "H"],
+  "H": ["F", "G"],
+}
+
+// Returns from where each place is reached first.
+let search = fn(start) {
+  let go = fn(queue, from) {
+    if (len(queue) == 0) { return from }
+    let place = first(queue)
+    let visit = fn(places, queue, from) {
+      if (len(places) == 0) { return go(queue, from) }
+      let next = first(places)
+      if (from[next] != null) { return visit(rest(places), queue, from) }
+      visit(rest(places), push(queue, next), set(from, next, place))
+    }
+    visit(roads[place], rest(queue), from)
+  }
+  go([start], {start: start})
+}
+
+// Walks back from the end.
+let path = fn(start, end) {
+  let from = search(start)
+  let go = fn(place, text) {
+    if (place == start) { place + text } else { go(from[place], " -> " + place + text) }
+  }
+  go(end, "")
+}
+
+puts(path("A", "H"))
+puts(path("G", "B"))

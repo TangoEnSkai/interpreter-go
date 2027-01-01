@@ -1,0 +1,32 @@
+// Factorials that do not fit into an integer. A large number is a list of its
+// decimal digits, the last one first: 120 is [0, 2, 1].
+let times = fn(digits, n) {
+  let go = fn(rem, carry, acc) {
+    if (len(rem) == 0) {
+      if (carry == 0) { return acc }
+      return go(rem, carry / 10, push(acc, carry % 10))
+    }
+    let product = first(rem) * n + carry
+    go(rest(rem), product / 10, push(acc, product % 10))
+  }
+  go(digits, 0, [])
+}
+
+let show = fn(digits) {
+  let go = fn(i, text) {
+    if (i == len(digits)) { text } else { go(i + 1, str(digits[i]) + text) }
+  }
+  go(0, "")
+}
+
+let factorial = fn(n) {
+  let go = fn(i, product) { if (i > n) { product } else { go(i + 1, times(product, i)) } }
+  go(2, [1])
+}
+
+let print = fn(n) { puts(str(n) + "! = " + show(factorial(n))) }
+
+print(5)
+print(20)
+print(30)
+print(50)

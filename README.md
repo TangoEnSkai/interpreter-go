@@ -81,7 +81,8 @@ a                            // => [1, 2]
 1 + "1"                      // error: operator + is not defined for integer and string
 ```
 
-The [language reference](docs/language.md) has the details, and [`examples/`](examples) has complete programs.
+The [language reference](docs/language.md) has the details, and [`examples/`](examples) has complete programs, from FizzBuzz
+to symbolic derivatives, with an explanation of each.
 
 ## How it works
 
