@@ -20,7 +20,7 @@ func TestRun(t *testing.T) {
 		{"several lines", "let f = fn(n) {\nn + 1\n}\nf(1)\n", []string{"2"}},
 		{"syntax error", "let 1\n2\n", []string{"1:5: expected identifier, found 1", "2"}},
 		{"runtime error", "let x = 1\nx + y\nx\n", []string{"1:5: undefined name y", "1"}},
-		{"runaway recursion", "let f = fn() { f() }\nf()\n1\n", []string{"1:16: stack overflow: too many nested function calls", "1"}},
+		{"runaway recursion", "let f = fn() { f() + 1 }\nf()\n1\n", []string{"1:17: stack overflow: too many nested function calls", "1"}},
 		{"empty line abandons a program", "f(1,\n\n2\n", []string{"3:1: expected an expression, found end of input", "2"}},
 		{"last line without newline", "1\n2", []string{"1", "2"}},
 		{"long line", `"` + strings.Repeat("a", 100_000) + `" == ""` + "\n", []string{"false"}},

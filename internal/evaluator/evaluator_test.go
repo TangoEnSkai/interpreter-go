@@ -156,9 +156,9 @@ func TestPutsReportsWriteErrors(t *testing.T) {
 func TestRunawayPrograms(t *testing.T) {
 	const deep = 3000
 	for name, tt := range map[string]struct{ src, want string }{
-		"recursion":            {"let f = fn() { f() }; f()", "stack overflow"},
+		"recursion":            {"let f = fn() { f(); 1 }; f()", "stack overflow"},
 		"recursion in operand": {"let f = fn(n) { 1 + f(n + 1) }; f(0)", "stack overflow"},
-		"recursion in if":      {"let f = fn(n) { if (true) { if (true) { return f(n) } } }; f(0)", "stack overflow"},
+		"recursion in if":      {"let f = fn(n) { if (true) { if (true) { f(n) }; 1 } }; f(0)", "stack overflow"},
 		"recursion in array":   {"let f = fn(n) { [{1: f(n)}] }; f(0)", "stack overflow"},
 		"recursion in index":   {"let f = fn(n) { [1][f(n)] }; f(0)", "stack overflow"},
 		"recursion in prefix":  {"let f = fn(n) { !f(n) && true }; f(0)", "stack overflow"},
@@ -195,10 +195,42 @@ func TestGrowingListsAreCheap(t *testing.T) {
 	}
 }
 
+// Calls in tail position replace the function that makes them.
+func TestTailCalls(t *testing.T) {
+	for name, tt := range map[string]struct{ src, want string }{
+		"last statement":    {"let f = fn(i) { let j = i + 1; if (j > 300000) { j } else { f(j) } }; f(0)", "300001"},
+		"return":            {"let f = fn(i) { if (i == 300000) { return i }; return f(i + 1) }; f(0)", "300000"},
+		"return in an if":   {"let f = fn(i) { if (i < 300000) { if (true) { return f(i + 1) } }; i }; f(0)", "300000"},
+		"return in operand": {"let f = fn(i) { 1 + if (i < 300000) { return f(i + 1) } else { i } }; f(0)", "300001"},
+		"else if":           {"let f = fn(i) { if (i == 300000) { i } else if (i % 2 == 0) { f(i + 1) } else { f(i + 1) } }; f(0)", "300000"},
+		"two functions":     {"let even = fn(n) { if (n == 0) { true } else { odd(n - 1) } }; let odd = fn(n) { if (n == 0) { false } else { even(n - 1) } }; even(300001)", "false"},
+		"function value":    {"let f = fn(i, next) { if (i == 300000) { i } else { next(i + 1, next) } }; f(0, f)", "300000"},
+		"closure":           {"let count = fn(to) { let go = fn(i) { if (i == to) { i } else { go(i + 1) } }; go(0) }; [count(300000), count(1)]", "[300000, 1]"},
+
+		"at the top level":             {"let f = fn(x) { x * 2 }; return f(21)", "42"},
+		"in an if at the top level":    {"let f = fn(x) { x * 2 }; if (true) { f(21) }", "42"},
+		"as an argument":               {"let f = fn(x) { x * 2 }; fn() { f(f(f(1))) }()", "8"},
+		"only the last statement":      {"let f = fn(x) { 1 / x }; fn() { f(0); 5 }()", "error 1:19: division by zero"},
+		"before the last statement":    {"let f = fn(x) { x * 2 }; fn() { f(1); if (true) { f(2) }; 5 }()", "5"},
+		"built-in function":            {"fn() { len([1, 2]) }()", "2"},
+		"wrong number of arguments":    {"let f = fn(x) { x }; fn() { f() }()", "error 1:30: wrong number of arguments: want 1, got 0"},
+		"result of and is a boolean":   {"let f = fn() { 5 }; fn() { true && f() }()", "true"},
+		"arguments of the next call":   {"let f = fn(a, b) { if (a == 0) { b } else { f(a - 1, a) } }; f(3, 0)", "1"},
+		"variables of every round":     {"let f = fn(i, fs) { if (i == 3) { fs } else { f(i + 1, push(fs, fn() { i })) } }; let fs = f(0, []); [fs[0](), fs[1](), fs[2]()]", "[0, 1, 2]"},
+		"error in the function called": {"let f = fn(x) { x / 0 }; fn() { f(1) }()", "error 1:19: division by zero"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got, _ := run(t, tt.src); got != tt.want {
+				t.Errorf("%s\n got %s\nwant %s", tt.src, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestEvaluatorIsUsableAfterAnError(t *testing.T) {
 	e, env := New(&strings.Builder{}), object.NewEnvironment(nil)
 	for range 3 {
-		for _, src := range []string{"let f = fn() { f() }; f()", "1 + 1"} {
+		for _, src := range []string{"let f = fn() { f(); 1 }; f()", "1 + 1"} {
 			program, err := parser.Parse(src)
 			if err != nil {
 				t.Fatal(err)
@@ -239,13 +271,19 @@ func TestInterrupt(t *testing.T) {
 }
 
 func TestMaxSteps(t *testing.T) {
-	program, err := parser.Parse("let fib = fn(n) { if (n < 2) { n } else { fib(n - 1) + fib(n - 2) } }; fib(100)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := New(&strings.Builder{})
-	e.MaxSteps = 10_000
-	if _, err := e.Run(program, object.NewEnvironment(nil)); err == nil || !strings.Contains(err.Error(), "step limit") {
-		t.Errorf("got error %v, want the step limit to be reported", err)
+	for _, src := range []string{
+		"let fib = fn(n) { if (n < 2) { n } else { fib(n - 1) + fib(n - 2) } }; fib(100)",
+		"let f = fn() { f() }; f()", // tail calls never run out of stack
+		"let f = fn() { return f() }; f()",
+	} {
+		program, err := parser.Parse(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := New(&strings.Builder{})
+		e.MaxSteps = 10_000
+		if _, err := e.Run(program, object.NewEnvironment(nil)); err == nil || !strings.Contains(err.Error(), "step limit") {
+			t.Errorf("%s: got error %v, want the step limit to be reported", src, err)
+		}
 	}
 }

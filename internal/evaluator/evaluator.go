@@ -45,6 +45,19 @@ type returnSignal struct{ value object.Object }
 
 func (*returnSignal) Error() string { return "return outside of a function" }
 
+// tailCall is a call whose value is the result of the function that contains it.
+// It takes the place of that value until the function has ended, and only then
+// apply makes the call. A program can therefore repeat something by recursion
+// without using up the stack. Only code that asks for it, with the parameter
+// tail, has to expect a tailCall as a value.
+type tailCall struct {
+	fn   *object.Function
+	args []object.Object
+}
+
+// Type implements object.Object.
+func (*tailCall) Type() object.Type { return "call" }
+
 // Evaluator runs programs. It is not safe for concurrent use.
 type Evaluator struct {
 	// MaxSteps, if positive, limits the number of evaluation steps.
@@ -68,7 +81,11 @@ func (e *Evaluator) Interrupt() { e.interrupted.Store(true) }
 // program are reported as an *Error.
 func (e *Evaluator) Run(program *ast.Program, env *object.Environment) (object.Object, error) {
 	e.interrupted.Store(false)
-	return result(e.evalStatements(program.Statements, env))
+	value, err := result(e.evalStatements(program.Statements, env, false))
+	if call, ok := value.(*tailCall); ok { // return f(x)
+		return e.apply(call.fn, call.args)
+	}
+	return value, err
 }
 
 // result turns a pending return into the value it returns.
@@ -81,10 +98,11 @@ func result(value object.Object, err error) (object.Object, error) {
 }
 
 // evalStatements evaluates statements in env. The result is the value of the
-// last one if it is an expression, and null otherwise.
-func (e *Evaluator) evalStatements(stmts []ast.Statement, env *object.Environment) (object.Object, error) {
+// last one if it is an expression, and null otherwise. tail tells whether that is
+// also the result of a function.
+func (e *Evaluator) evalStatements(stmts []ast.Statement, env *object.Environment, tail bool) (object.Object, error) {
 	var last object.Object = object.Null{}
-	for _, stmt := range stmts {
+	for i, stmt := range stmts {
 		last = object.Null{}
 		switch stmt := stmt.(type) {
 		case *ast.LetStatement:
@@ -97,13 +115,13 @@ func (e *Evaluator) evalStatements(stmts []ast.Statement, env *object.Environmen
 			var value object.Object = object.Null{}
 			if stmt.Value != nil {
 				var err error
-				if value, err = e.eval(stmt.Value, env); err != nil {
+				if value, err = e.evalTail(stmt.Value, env, true); err != nil {
 					return nil, err
 				}
 			}
 			return nil, &returnSignal{value}
 		case *ast.ExpressionStatement:
-			value, err := e.eval(stmt.Value, env)
+			value, err := e.evalTail(stmt.Value, env, tail && i == len(stmts)-1)
 			if err != nil {
 				return nil, err
 			}
@@ -115,9 +133,15 @@ func (e *Evaluator) evalStatements(stmts []ast.Statement, env *object.Environmen
 	return last, nil
 }
 
-// eval evaluates an expression, unless a limit is reached or the program was
-// interrupted.
+// eval evaluates an expression.
 func (e *Evaluator) eval(expr ast.Expression, env *object.Environment) (object.Object, error) {
+	return e.evalTail(expr, env, false)
+}
+
+// evalTail evaluates an expression, unless a limit is reached or the program was
+// interrupted. If tail is set, the value is the result of a function, and can be
+// a tailCall.
+func (e *Evaluator) evalTail(expr ast.Expression, env *object.Environment, tail bool) (object.Object, error) {
 	if e.depth >= maxDepth {
 		return nil, errorAt(expr, "stack overflow: too many nested function calls")
 	}
@@ -129,12 +153,12 @@ func (e *Evaluator) eval(expr ast.Expression, env *object.Environment) (object.O
 		return nil, errorAt(expr, "interrupted")
 	}
 	e.depth++
-	value, err := e.evalExpression(expr, env)
+	value, err := e.evalExpression(expr, env, tail)
 	e.depth--
 	return value, err
 }
 
-func (e *Evaluator) evalExpression(expr ast.Expression, env *object.Environment) (object.Object, error) {
+func (e *Evaluator) evalExpression(expr ast.Expression, env *object.Environment, tail bool) (object.Object, error) {
 	switch expr := expr.(type) {
 	case *ast.IntegerLiteral:
 		return object.Integer(expr.Value), nil
@@ -167,9 +191,9 @@ func (e *Evaluator) evalExpression(expr ast.Expression, env *object.Environment)
 	case *ast.InfixExpression:
 		return e.evalInfix(expr, env)
 	case *ast.IfExpression:
-		return e.evalIf(expr, env)
+		return e.evalIf(expr, env, tail)
 	case *ast.CallExpression:
-		return e.evalCall(expr, env)
+		return e.evalCall(expr, env, tail)
 	case *ast.IndexExpression:
 		return e.evalIndex(expr, env)
 	}
@@ -331,7 +355,7 @@ func compare[T object.Integer | object.String](op token.Type, l, r T) object.Obj
 	return nil
 }
 
-func (e *Evaluator) evalIf(expr *ast.IfExpression, env *object.Environment) (object.Object, error) {
+func (e *Evaluator) evalIf(expr *ast.IfExpression, env *object.Environment, tail bool) (object.Object, error) {
 	condition, err := e.eval(expr.Condition, env)
 	if err != nil {
 		return nil, err
@@ -343,10 +367,10 @@ func (e *Evaluator) evalIf(expr *ast.IfExpression, env *object.Environment) (obj
 	if block == nil {
 		return object.Null{}, nil
 	}
-	return e.evalStatements(block.Statements, object.NewEnvironment(env))
+	return e.evalStatements(block.Statements, object.NewEnvironment(env), tail)
 }
 
-func (e *Evaluator) evalCall(expr *ast.CallExpression, env *object.Environment) (object.Object, error) {
+func (e *Evaluator) evalCall(expr *ast.CallExpression, env *object.Environment, tail bool) (object.Object, error) {
 	callee, err := e.eval(expr.Function, env)
 	if err != nil {
 		return nil, err
@@ -368,13 +392,29 @@ func (e *Evaluator) evalCall(expr *ast.CallExpression, env *object.Environment) 
 		if len(args) != len(params) {
 			return nil, errorAt(expr, "wrong number of arguments: want %d, got %d", len(params), len(args))
 		}
-		scope := object.NewEnvironment(fn.Env)
-		for i, param := range params {
-			scope.Set(param.Name, args[i])
+		if tail {
+			return &tailCall{fn, args}, nil
 		}
-		return result(e.evalStatements(fn.Literal.Body.Statements, scope))
+		return e.apply(fn, args)
 	}
 	return nil, errorAt(expr, "%s is not a function", callee.Type())
+}
+
+// apply calls a function, and then the one whose call is its result, if any, and
+// so on. The number of arguments has to be right.
+func (e *Evaluator) apply(fn *object.Function, args []object.Object) (object.Object, error) {
+	for {
+		scope := object.NewEnvironment(fn.Env)
+		for i, param := range fn.Literal.Parameters {
+			scope.Set(param.Name, args[i])
+		}
+		value, err := result(e.evalStatements(fn.Literal.Body.Statements, scope, true))
+		call, ok := value.(*tailCall)
+		if err != nil || !ok {
+			return value, err
+		}
+		fn, args = call.fn, call.args
+	}
 }
 
 // evalIndex evaluates left[index]. A missing element is null.
