@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/TangoEnSkai/interpreter-go/internal/check"
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
 	"github.com/TangoEnSkai/interpreter-go/internal/parser"
 )
@@ -36,6 +37,7 @@ func FuzzRun(f *testing.F) {
 		if err != nil {
 			return
 		}
+		check.Undefined(program, IsBuiltin)
 		e := New(io.Discard)
 		e.MaxSteps = 1000
 		value, err := e.Run(program, object.NewEnvironment(nil))
