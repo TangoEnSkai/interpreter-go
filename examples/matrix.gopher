@@ -1,0 +1,21 @@
+// Fibonacci numbers from the powers of a matrix. Squaring takes few steps: the
+// 90th power needs nine multiplications.
+let times = fn(a, b) {
+  let cell = fn(i, j, k) { if (k == len(b)) { 0 } else { a[i][k] * b[k][j] + cell(i, j, k + 1) } }
+  let row = fn(i, j, acc) { if (j == len(b[0])) { acc } else { row(i, j + 1, push(acc, cell(i, j, 0))) } }
+  let rows = fn(i, acc) { if (i == len(a)) { acc } else { rows(i + 1, push(acc, row(i, 0, []))) } }
+  rows(0, [])
+}
+
+let power = fn(m, n) {
+  if (n == 1) { return m }
+  let half = power(m, n / 2)
+  let square = times(half, half)
+  if (n % 2 == 0) { square } else { times(square, m) }
+}
+
+let fib = fn(n) { power([[1, 1], [1, 0]], n)[0][1] }
+
+puts(power([[1, 1], [1, 0]], 10))
+puts("F(10) = " + str(fib(10)))
+puts("F(90) = " + str(fib(90)))

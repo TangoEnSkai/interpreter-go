@@ -1,0 +1,74 @@
+// Derivatives of formulas. A formula is a tree of hashes: the nodes are sums,
+// products, powers and functions, and the leaves are numbers and x.
+let x = {"type": "x"}
+let num = fn(value) { {"type": "num", "value": value} }
+let isNum = fn(f, value) { f["type"] == "num" && f["value"] == value }
+
+// These functions leave out what has no effect, such as + 0 and * 1.
+let sum = fn(a, b) {
+  if (isNum(a, 0)) { return b }
+  if (isNum(b, 0)) { return a }
+  {"type": "sum", "a": a, "b": b}
+}
+let product = fn(a, b) {
+  if (isNum(a, 0) || isNum(b, 0)) { return num(0) }
+  if (isNum(a, 1)) { return b }
+  if (isNum(b, 1)) { return a }
+  if (a["type"] == "num" && b["type"] == "num") { return num(a["value"] * b["value"]) }
+  if (b["type"] == "num") { return product(b, a) }
+  // Numbers come first: (2 * a) * b is 2 * (a * b), and so is a * (2 * b).
+  if (a["type"] == "product" && a["a"]["type"] == "num") { return product(a["a"], product(a["b"], b)) }
+  if (b["type"] == "product" && b["a"]["type"] == "num") { return product(product(a, b["a"]), b["b"]) }
+  {"type": "product", "a": a, "b": b}
+}
+let power = fn(base, n) {
+  if (n == 0) { return num(1) }
+  if (n == 1) { return base }
+  {"type": "power", "base": base, "n": n}
+}
+let sin = fn(arg) { {"type": "sin", "arg": arg} }
+let cos = fn(arg) { {"type": "cos", "arg": arg} }
+
+let derive = fn(f) {
+  let type = f["type"]
+  if (type == "num") { return num(0) }
+  if (type == "x") { return num(1) }
+  if (type == "sum") { return sum(derive(f["a"]), derive(f["b"])) }
+  if (type == "product") {
+    return sum(product(derive(f["a"]), f["b"]), product(f["a"], derive(f["b"])))
+  }
+  if (type == "power") {
+    return product(num(f["n"]), product(power(f["base"], f["n"] - 1), derive(f["base"])))
+  }
+  if (type == "sin") { return product(derive(f["arg"]), cos(f["arg"])) }
+  if (type == "cos") { return product(product(num(-1), derive(f["arg"])), sin(f["arg"])) }
+}
+
+let show = fn(f) {
+  // Operands that bind less tightly than their operator need parentheses.
+  let operand = fn(f, loose) {
+    if (loose[f["type"]] == true) { "(" + show(f) + ")" } else { show(f) }
+  }
+  let type = f["type"]
+  if (type == "num") { return str(f["value"]) }
+  if (type == "x") { return "x" }
+  if (type == "sum") { return show(f["a"]) + " + " + show(f["b"]) }
+  if (type == "product") {
+    let loose = {"sum": true}
+    return operand(f["a"], loose) + " * " + operand(f["b"], loose)
+  }
+  if (type == "power") {
+    return operand(f["base"], {"sum": true, "product": true, "power": true}) + "^" + str(f["n"])
+  }
+  type + "(" + show(f["arg"]) + ")"
+}
+
+let print = fn(f) {
+  puts("f(x)   = " + show(f))
+  puts("f'(x)  = " + show(derive(f)))
+  puts("f''(x) = " + show(derive(derive(f))), "")
+}
+
+print(sum(power(x, 3), sum(product(num(2), x), num(5))))
+print(product(x, sin(x)))
+print(power(sum(power(x, 2), num(1)), 3))

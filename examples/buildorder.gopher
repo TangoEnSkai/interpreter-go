@@ -1,0 +1,35 @@
+// The order in which to build things that need each other. Everything comes
+// after what it needs. If that is impossible, the program shows the circle.
+let order = fn(needs) {
+  // state is "busy" while the needs of something are visited, then "done".
+  let visit = fn(name, path, result) {
+    let state = result["state"][name]
+    if (state == "done" || result["circle"] != null) { return result }
+    if (state == "busy") { return set(result, "circle", path + " -> " + name) }
+
+    let busy = set(result, "state", set(result["state"], name, "busy"))
+    let after = visitAll(needs[name], if (path == "") { name } else { path + " -> " + name }, busy)
+    if (after["circle"] != null) { return after }
+    {"state": set(after["state"], name, "done"), "order": push(after["order"], name)}
+  }
+  let visitAll = fn(names, path, result) {
+    if (len(names) == 0) { result } else { visitAll(rest(names), path, visit(first(names), path, result)) }
+  }
+  visitAll(keys(needs), "", {"state": {}, "order": []})
+}
+
+let print = fn(needs) {
+  let result = order(needs)
+  if (result["circle"] == null) { puts(result["order"]) } else { puts("circle: " + result["circle"]) }
+}
+
+print({
+  "app": ["parser", "ui"],
+  "parser": ["lexer", "tree"],
+  "ui": ["fonts", "tree"],
+  "lexer": ["text"],
+  "tree": ["text"],
+  "fonts": [],
+  "text": [],
+})
+print({"egg": ["chicken"], "chicken": ["egg"]})

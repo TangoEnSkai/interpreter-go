@@ -1,0 +1,20 @@
+// Numbers that are functions. The number n calls a function n times. This needs
+// nothing but functions, and is how the lambda calculus counts.
+let zero = fn(f) { fn(x) { x } }
+let next = fn(n) { fn(f) { fn(x) { f(n(f)(x)) } } }
+let plus = fn(m, n) { fn(f) { fn(x) { m(f)(n(f)(x)) } } }
+let times = fn(m, n) { fn(f) { m(n(f)) } }
+let power = fn(m, n) { n(m) }
+
+let toInteger = fn(n) { n(fn(i) { i + 1 })(0) }
+
+let two = next(next(zero))
+let three = next(two)
+puts("2 + 3 = " + str(toInteger(plus(two, three))))
+puts("2 * 3 = " + str(toInteger(times(two, three))))
+puts("2 ^ 3 = " + str(toInteger(power(two, three))))
+
+// A function can also repeat itself without a name for it.
+let fix = fn(f) { fn(g) { g(g) }(fn(g) { f(fn(x) { g(g)(x) }) }) }
+let factorial = fix(fn(self) { fn(n) { if (n == 0) { 1 } else { n * self(n - 1) } } })
+puts("5! = " + str(factorial(5)))

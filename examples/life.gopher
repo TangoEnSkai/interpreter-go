@@ -1,0 +1,47 @@
+// The Game of Life. A cell with three living neighbors is alive in the next
+// generation, and one with two stays as it is. All others are dead.
+let world = [
+  ".#......",
+  "..#.....",
+  "###.....",
+  "........",
+  "........",
+  "........",
+]
+
+// The edges are connected: left of the first column comes the last one.
+let alive = fn(world, y, x) {
+  let row = world[(y + len(world)) % len(world)]
+  if (row[(x + len(row)) % len(row)] == "#") { 1 } else { 0 }
+}
+
+let neighbors = fn(world, y, x) {
+  alive(world, y - 1, x - 1) + alive(world, y - 1, x) + alive(world, y - 1, x + 1) +
+  alive(world, y, x - 1) + alive(world, y, x + 1) +
+  alive(world, y + 1, x - 1) + alive(world, y + 1, x) + alive(world, y + 1, x + 1)
+}
+
+let next = fn(world) {
+  let row = fn(y, x, text) {
+    if (x == len(world[y])) { return text }
+    let count = neighbors(world, y, x)
+    row(y, x + 1, text + if (count == 3) { "#" } else if (count == 2) { world[y][x] } else { "." })
+  }
+  let rows = fn(y, acc) { if (y == len(world)) { acc } else { rows(y + 1, push(acc, row(y, 0, ""))) } }
+  rows(0, [])
+}
+
+let print = fn(rows) {
+  if (len(rows) == 0) { return puts("") }
+  puts(first(rows))
+  print(rest(rows))
+}
+
+// Shows every second generation.
+let play = fn(world, count) {
+  if (count == 0) { return }
+  print(world)
+  play(next(next(world)), count - 1)
+}
+
+play(world, 3)
