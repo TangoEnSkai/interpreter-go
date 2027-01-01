@@ -10,7 +10,7 @@ import (
 // lex returns every token of input except the final EOF.
 func lex(input string) []token.Token {
 	var toks []token.Token
-	l := New(input)
+	l := New(input, 1)
 	for t := l.NextToken(); t.Type != token.EOF; t = l.NextToken() {
 		toks = append(toks, t)
 	}
@@ -92,7 +92,7 @@ func TestPositions(t *testing.T) {
 }
 
 func TestEOFIsRepeated(t *testing.T) {
-	l := New("x")
+	l := New("x", 1)
 	l.NextToken()
 	for range 3 {
 		if tk := l.NextToken(); tk.Type != token.EOF {

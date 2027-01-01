@@ -3,6 +3,7 @@ package repl
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,9 +19,12 @@ func TestRun(t *testing.T) {
 		{"null is not printed", "let x = 1\nputs(x)\n", []string{"1"}},
 		{"definitions persist", "let x = 2\nlet double = fn(n) { n * x }\ndouble(21)\n", []string{"42"}},
 		{"several lines", "let f = fn(n) {\nn + 1\n}\nf(1)\n", []string{"2"}},
-		{"syntax error", "let 1\n2\n", []string{"1:5: expected identifier, found 1", "2"}},
-		{"runtime error", "let x = 1\nx + y\nx\n", []string{"1:5: undefined name y", "1"}},
-		{"runaway recursion", "let f = fn() { f() + 1 }\nf()\n1\n", []string{"1:17: stack overflow: too many nested function calls", "1"}},
+		{"syntax error", "let 1\n2\n", []string{"1:5: expected identifier, found 1", "    1 | let 1", "      |     ^", "2"}},
+		{"runtime error", "let x = 1\nx + y\nx\n", []string{"2:5: undefined name y", "    2 | x + y", "      |     ^", "1"}},
+		{"runtime error in an earlier function", "let f = fn(x) {\n1 / x\n}\nf(1)\nf(0)\n", []string{"1", "2:3: division by zero", "    2 | 1 / x", "      |   ^", "5:2: note: 'f' was called here"}},
+		{"line numbers after errors", "let 1\n(2\n\n3 / 0\n", []string{"1:5: expected identifier, found 1", "    1 | let 1", "      |     ^", "4:1: expected ), found end of input", "4:3: division by zero", "    4 | 3 / 0", "      |   ^"}},
+		{"runaway recursion", "let f = fn() { f() + 1 }\nf()\n1\n", []string{"1:17: stack overflow: too many nested function calls", "    1 | let f = fn() { f() + 1 }", "      |                 ^",
+			"1:17: note: 'f' was called here", "1:17: note: 'f' was called here", "1:17: note: 'f' was called here", "1:17: note: 'f' was called here", "1:17: note: 'f' was called here", "note: 49990 more calls", "1:17: note: 'f' was called here", "1:17: note: 'f' was called here", "1:17: note: 'f' was called here", "1:17: note: 'f' was called here", "2:2: note: 'f' was called here", "1"}},
 		{"empty line abandons a program", "f(1,\n\n2\n", []string{"3:1: expected an expression, found end of input", "2"}},
 		{"last line without newline", "1\n2", []string{"1", "2"}},
 		{"long line", `"` + strings.Repeat("a", 100_000) + `" == ""` + "\n", []string{"false"}},
@@ -80,7 +84,7 @@ func TestCtrlC(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.ReplaceAll(out.String(), prompt, ""), "\n")
-	if len(lines) < 3 || lines[0] != "started" || !strings.HasSuffix(lines[1], ": interrupted") || lines[2] != "5" {
+	if len(lines) < 4 || lines[0] != "started" || !strings.HasSuffix(lines[1], ": interrupted") || !slices.Contains(lines, "5") {
 		t.Errorf("got %q, want the program to be interrupted and x to keep its value", lines)
 	}
 }

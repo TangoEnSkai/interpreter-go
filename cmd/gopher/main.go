@@ -25,6 +25,7 @@ import (
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
 	"github.com/TangoEnSkai/interpreter-go/internal/parser"
 	"github.com/TangoEnSkai/interpreter-go/internal/repl"
+	"github.com/TangoEnSkai/interpreter-go/internal/report"
 )
 
 // Exit statuses.
@@ -93,17 +94,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, interactive b
 // execute runs the program src, which is called name in error messages, and
 // optionally prints its value.
 func execute(name, src string, stdout, stderr io.Writer, printValue bool) int {
+	source := report.Source{Name: name, Text: src}
 	program, err := parser.Parse(src)
-	var syntaxErr *parser.SyntaxError
-	if errors.As(err, &syntaxErr) {
-		for _, e := range syntaxErr.Errors {
-			fail(stderr, exitError, fmt.Errorf("%s:%w", name, e))
-		}
+	if err != nil {
+		_, _ = io.WriteString(stderr, source.Error(err))
 		return exitError
 	}
 	if undefined := check.Undefined(program, evaluator.IsBuiltin); len(undefined) > 0 {
 		for _, id := range undefined[:min(len(undefined), maxErrors)] {
-			fail(stderr, exitError, fmt.Errorf("%s:%s: undefined name %s", name, id.Pos(), id.Name))
+			_, _ = io.WriteString(stderr, source.At(id.Pos(), "undefined name "+id.Name))
 		}
 		return exitError
 	}
@@ -121,16 +120,17 @@ func execute(name, src string, stdout, stderr io.Writer, printValue bool) int {
 	}
 	// Flush first, so that the program's output precedes its error message.
 	flushErr := out.Flush()
-	var evalErr *evaluator.Error
-	switch {
-	case interrupted && errors.As(err, &evalErr):
-		return fail(stderr, exitInterrupted, fmt.Errorf("%s:%w", name, err))
-	case errors.As(err, &evalErr):
-		return fail(stderr, exitError, fmt.Errorf("%s:%w", name, err))
-	case errors.Join(err, flushErr) != nil:
-		return fail(stderr, exitError, errors.Join(err, flushErr))
+	if err == nil {
+		err = flushErr
 	}
-	return exitOK
+	if err == nil {
+		return exitOK
+	}
+	_, _ = io.WriteString(stderr, source.Error(err))
+	if interrupted {
+		return exitInterrupted
+	}
+	return exitError
 }
 
 // fail prints an error and returns the exit status.

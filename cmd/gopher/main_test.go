@@ -40,17 +40,20 @@ func TestRun(t *testing.T) {
 		{name: "help", args: []string{"-h"}, stderr: "usage: gopher"},
 
 		{name: "syntax errors", args: []string{syntax}, status: exitError,
-			stderr: syntax + ":1:5: expected identifier, found 1\n" + syntax + ":2:5: expected identifier, found 2\n"},
+			stderr: syntax + ":1:5: expected identifier, found 1\n    1 | let 1\n      |     ^\n" + syntax + ":2:5: expected identifier, found 2\n"},
 		{name: "runtime error after output", args: []string{runtime}, status: exitError, stdout: "1\n",
 			stderr: runtime + ":2:8: division by zero\n"},
 		{name: "undefined names", args: []string{undefined}, status: exitError,
-			stderr: undefined + ":2:26: undefined name typo\n" + undefined + ":2:40: undefined name xx\n"},
+			stderr: undefined + ":2:26: undefined name typo\n    2 | let f = fn(x) { if (x) { typo } else { xx } }\n" +
+				"      |                          ^\n" + undefined + ":2:40: undefined name xx\n"},
 		{name: "many undefined names", args: []string{"-e", strings.Repeat("x;", 100)}, status: exitError,
 			stderr: "-e:1:19: undefined name x\n"},
 		{name: "name used too early", args: []string{"-e", "puts(x); let x = 1"}, status: exitError, stderr: "-e:1:6: undefined name x\n"},
 		{name: "names defined later at the prompt", stdin: "let f = fn() { g() }\nlet g = fn() { 1 }\nf()\n", interactive: true,
 			stdout: "ʕ◔ϖ◔ʔ >> ʕ◔ϖ◔ʔ >> ʕ◔ϖ◔ʔ >> 1\nʕ◔ϖ◔ʔ >> \n"},
 		{name: "error in code", args: []string{"-e", "1 / 0"}, status: exitError, stderr: "-e:1:3: division by zero\n"},
+		{name: "error in a function", args: []string{"-e", "let f = fn() { 1 / 0 }; f()"}, status: exitError,
+			stderr: "      |                  ^\n-e:1:26: note: 'f' was called here\n"},
 		{name: "error in pipe", stdin: "(", status: exitError, stderr: "stdin:1:2: expected an expression"},
 
 		{name: "missing file", args: []string{missing}, status: exitUsage, stderr: "missing.gopher"},
@@ -110,7 +113,7 @@ func TestCtrlC(t *testing.T) {
 	if want := long + "\nshort\n"; stdout.String() != want {
 		t.Errorf("printed %d characters, want %d", stdout.Len(), len(want))
 	}
-	if !strings.HasSuffix(stderr.String(), ": interrupted\n") {
+	if !strings.Contains(stderr.String(), ": interrupted\n") {
 		t.Errorf("stderr = %q, want it to say that the program was interrupted", stderr)
 	}
 }

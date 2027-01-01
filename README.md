@@ -38,11 +38,20 @@ gopher -e '1 + 2 * 3'              # run code and print its value
 echo 'puts("hi")' | gopher         # run a program from a pipe
 ```
 
-Errors name the place they come from:
+Errors show the place they come from, and how the program got there:
 
-```
-$ gopher -e 'let x = 1; x + y'
--e:1:16: undefined name y
+```console
+$ cat average.gopher
+let sum = fn(list, total) { if (len(list) == 0) { total } else { sum(rest(list), total + first(list)) } }
+let average = fn(list) { sum(list, 0) / len(list) }
+puts(average([1, 2, 6]))
+puts(average([]))
+$ gopher average.gopher
+3
+average.gopher:2:39: division by zero
+    2 | let average = fn(list) { sum(list, 0) / len(list) }
+      |                                       ^
+average.gopher:4:13: note: 'average' was called here
 ```
 
 Ctrl-C stops a running program and shows where it was. At the prompt, everything defined so far remains.
@@ -89,6 +98,7 @@ source text ──lexer──▶ tokens ──parser──▶ syntax tree ──
 | [`internal/check`](internal/check) | finds undefined names before a program runs |
 | [`internal/object`](internal/object) | values and scopes |
 | [`internal/evaluator`](internal/evaluator) | runs a syntax tree, built-in functions |
+| [`internal/report`](internal/report) | shows errors with the source line and the calls |
 | [`internal/repl`](internal/repl) | the interactive prompt |
 | [`internal/interrupt`](internal/interrupt) | stops a program with Ctrl-C |
 | [`cmd/gopher`](cmd/gopher) | the command |
@@ -101,6 +111,7 @@ The decisions behind this design are recorded in [`docs/decisions`](docs/decisio
 go test ./...                                         # unit tests, examples, and the code in the docs
 go test -run '^$' -fuzz FuzzParse ./internal/parser   # fuzz the parser
 go test -run '^$' -fuzz FuzzRun ./internal/evaluator  # fuzz the evaluator
+go test -run '^$' -fuzz FuzzError ./internal/report   # fuzz the error messages
 golangci-lint run
 ```
 
