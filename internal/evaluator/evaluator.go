@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync/atomic"
 
 	"github.com/TangoEnSkai/interpreter-go/internal/ast"
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
@@ -49,18 +50,24 @@ type Evaluator struct {
 	// MaxSteps, if positive, limits the number of evaluation steps.
 	MaxSteps int
 
-	out   io.Writer
-	steps int
-	depth int
+	out         io.Writer
+	steps       int
+	depth       int
+	interrupted atomic.Bool
 }
 
 // New returns an Evaluator for programs that print to out.
 func New(out io.Writer) *Evaluator { return &Evaluator{out: out} }
 
+// Interrupt ends the program that is running with an error. Unlike the other
+// methods, it can be called at any time and from any goroutine.
+func (e *Evaluator) Interrupt() { e.interrupted.Store(true) }
+
 // Run executes a program in env and returns the value of its last statement. A
 // return statement outside of any function ends the program. Errors in the
 // program are reported as an *Error.
 func (e *Evaluator) Run(program *ast.Program, env *object.Environment) (object.Object, error) {
+	e.interrupted.Store(false)
 	return result(e.evalStatements(program.Statements, env))
 }
 
@@ -108,7 +115,8 @@ func (e *Evaluator) evalStatements(stmts []ast.Statement, env *object.Environmen
 	return last, nil
 }
 
-// eval evaluates an expression, enforcing the limits on depth and steps.
+// eval evaluates an expression, unless a limit is reached or the program was
+// interrupted.
 func (e *Evaluator) eval(expr ast.Expression, env *object.Environment) (object.Object, error) {
 	if e.depth >= maxDepth {
 		return nil, errorAt(expr, "stack overflow: too many nested function calls")
@@ -116,6 +124,9 @@ func (e *Evaluator) eval(expr ast.Expression, env *object.Environment) (object.O
 	e.steps++
 	if e.MaxSteps > 0 && e.steps > e.MaxSteps {
 		return nil, errorAt(expr, "step limit exceeded")
+	}
+	if e.interrupted.Load() {
+		return nil, errorAt(expr, "interrupted")
 	}
 	e.depth++
 	value, err := e.evalExpression(expr, env)

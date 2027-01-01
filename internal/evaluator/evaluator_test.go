@@ -211,6 +211,33 @@ func TestEvaluatorIsUsableAfterAnError(t *testing.T) {
 	}
 }
 
+// interruptingWriter stops the program as soon as it prints something.
+type interruptingWriter struct{ e *Evaluator }
+
+func (w *interruptingWriter) Write(p []byte) (int, error) {
+	w.e.Interrupt()
+	return len(p), nil
+}
+
+func TestInterrupt(t *testing.T) {
+	w := &interruptingWriter{}
+	w.e = New(w)
+	env := object.NewEnvironment(nil)
+	for _, tt := range []struct{ src, want string }{
+		{"let fib = fn(n) { if (n < 2) { n } else { fib(n - 1) + fib(n - 2) } }; puts(1); fib(100)", "interrupted"},
+		{"fib(10)", ""}, // the next program runs normally
+	} {
+		program, err := parser.Parse(tt.src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = w.e.Run(program, env)
+		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.HasSuffix(err.Error(), tt.want)) {
+			t.Errorf("%s: got error %v, want %q", tt.src, err, tt.want)
+		}
+	}
+}
+
 func TestMaxSteps(t *testing.T) {
 	program, err := parser.Parse("let fib = fn(n) { if (n < 2) { n } else { fib(n - 1) + fib(n - 2) } }; fib(100)")
 	if err != nil {
