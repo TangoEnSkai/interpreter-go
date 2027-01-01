@@ -6,8 +6,9 @@
 //	gopher file       run a program from a file; "-" stands for standard input
 //	gopher -e code    run code and print its value
 //
-// The exit status is 0 on success, 1 if the program has an error, and 2 if the
-// command is used incorrectly or a file cannot be read.
+// The exit status is 0 on success, 1 if the program has an error, 2 if the
+// command is used incorrectly or a file cannot be read, and 130 if the program
+// was stopped with Ctrl-C.
 package main
 
 import (
@@ -19,6 +20,7 @@ import (
 	"os"
 
 	"github.com/TangoEnSkai/interpreter-go/internal/evaluator"
+	"github.com/TangoEnSkai/interpreter-go/internal/interrupt"
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
 	"github.com/TangoEnSkai/interpreter-go/internal/parser"
 	"github.com/TangoEnSkai/interpreter-go/internal/repl"
@@ -29,6 +31,8 @@ const (
 	exitOK = iota
 	exitError
 	exitUsage
+
+	exitInterrupted = 130 // what shells report for a process that Ctrl-C ended
 )
 
 const usage = `usage: gopher            start an interactive prompt
@@ -95,7 +99,13 @@ func execute(name, src string, stdout, stderr io.Writer, printValue bool) int {
 	}
 
 	out := bufio.NewWriter(stdout)
-	value, err := evaluator.New(out).Run(program, object.NewEnvironment(nil))
+	eval, interrupted := evaluator.New(out), false
+	release := interrupt.Watch(func() {
+		interrupted = true
+		eval.Interrupt()
+	})
+	value, err := eval.Run(program, object.NewEnvironment(nil))
+	release()
 	if err == nil && printValue && value != (object.Null{}) {
 		_, err = fmt.Fprintln(out, object.Inspect(value))
 	}
@@ -103,6 +113,8 @@ func execute(name, src string, stdout, stderr io.Writer, printValue bool) int {
 	flushErr := out.Flush()
 	var evalErr *evaluator.Error
 	switch {
+	case interrupted && errors.As(err, &evalErr):
+		return fail(stderr, exitInterrupted, fmt.Errorf("%s:%w", name, err))
 	case errors.As(err, &evalErr):
 		return fail(stderr, exitError, fmt.Errorf("%s:%w", name, err))
 	case errors.Join(err, flushErr) != nil:

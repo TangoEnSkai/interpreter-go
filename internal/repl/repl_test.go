@@ -2,6 +2,7 @@ package repl
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,41 @@ func TestPrompts(t *testing.T) {
 	}
 	if want := prompt + promptMore + "3\n" + prompt + "\n"; out.String() != want {
 		t.Errorf("got %q, want %q", out.String(), want)
+	}
+}
+
+// pressingWriter presses Ctrl-C when the program prints something for the first time.
+type pressingWriter struct {
+	strings.Builder
+	t       *testing.T
+	pressed bool
+}
+
+func (w *pressingWriter) Write(p []byte) (int, error) {
+	if !w.pressed && string(p) == "started\n" {
+		w.pressed = true
+		process, err := os.FindProcess(os.Getpid())
+		if err == nil {
+			err = process.Signal(os.Interrupt)
+		}
+		if err != nil {
+			w.t.Skip("cannot send the signal: ", err) // on Windows
+		}
+	}
+	return w.Builder.Write(p)
+}
+
+const endless = "let f = fn(n) { if (n < 2) { n } else { f(n - 1) + f(n - 2) } }"
+
+func TestCtrlC(t *testing.T) {
+	out := &pressingWriter{t: t}
+	in := "let x = 5\n" + endless + "\nif (true) { puts(\"started\"); f(100) }\nx\n"
+	if err := Run(strings.NewReader(in), out); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.ReplaceAll(out.String(), prompt, ""), "\n")
+	if len(lines) < 3 || lines[0] != "started" || !strings.HasSuffix(lines[1], ": interrupted") || lines[2] != "5" {
+		t.Errorf("got %q, want the program to be interrupted and x to keep its value", lines)
 	}
 }
 

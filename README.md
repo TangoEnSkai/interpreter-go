@@ -45,7 +45,10 @@ $ gopher -e 'let x = 1; x + y'
 -e:1:16: undefined name y
 ```
 
-The exit status is 0 on success, 1 if the program has an error, and 2 for usage errors and unreadable files.
+Ctrl-C stops a running program and shows where it was. At the prompt, everything defined so far remains.
+
+The exit status is 0 on success, 1 if the program has an error, 2 for usage errors and unreadable files, and 130 after
+Ctrl-C.
 
 ## The language in a minute
 
@@ -86,6 +89,7 @@ source text ──lexer──▶ tokens ──parser──▶ syntax tree ──
 | [`internal/object`](internal/object) | values and scopes |
 | [`internal/evaluator`](internal/evaluator) | runs a syntax tree, built-in functions |
 | [`internal/repl`](internal/repl) | the interactive prompt |
+| [`internal/interrupt`](internal/interrupt) | stops a program with Ctrl-C |
 | [`cmd/gopher`](cmd/gopher) | the command |
 
 The decisions behind this design are recorded in [`docs/decisions`](docs/decisions).

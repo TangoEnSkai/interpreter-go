@@ -66,3 +66,43 @@ func TestRun(t *testing.T) {
 		})
 	}
 }
+
+// pressingWriter presses Ctrl-C when the program prints something for the first time.
+type pressingWriter struct {
+	strings.Builder
+	t       *testing.T
+	pressed bool
+}
+
+func (w *pressingWriter) Write(p []byte) (int, error) {
+	if !w.pressed {
+		w.pressed = true
+		process, err := os.FindProcess(os.Getpid())
+		if err == nil {
+			err = process.Signal(os.Interrupt)
+		}
+		if err != nil {
+			w.t.Skip("cannot send the signal: ", err) // on Windows
+		}
+	}
+	return w.Builder.Write(p)
+}
+
+const endless = "let f = fn(n) { if (n < 2) { n } else { f(n - 1) + f(n - 2) } }"
+
+func TestCtrlC(t *testing.T) {
+	// The long line does not fit into the buffer of the output, so it is written
+	// while the program is running. The short one is still in the buffer.
+	long := strings.Repeat("x", 10_000)
+	stdout, stderr := &pressingWriter{t: t}, &strings.Builder{}
+	status := run([]string{"-e", endless + "; puts(\"" + long + "\", \"short\"); f(100)"}, strings.NewReader(""), stdout, stderr, false)
+	if status != exitInterrupted {
+		t.Errorf("exit status = %d, want %d", status, exitInterrupted)
+	}
+	if want := long + "\nshort\n"; stdout.String() != want {
+		t.Errorf("printed %d characters, want %d", stdout.Len(), len(want))
+	}
+	if !strings.HasSuffix(stderr.String(), ": interrupted\n") {
+		t.Errorf("stderr = %q, want it to say that the program was interrupted", stderr)
+	}
+}

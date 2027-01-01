@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/TangoEnSkai/interpreter-go/internal/evaluator"
+	"github.com/TangoEnSkai/interpreter-go/internal/interrupt"
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
 	"github.com/TangoEnSkai/interpreter-go/internal/parser"
 )
@@ -21,6 +22,7 @@ const (
 // Run reads programs from in until it ends, and prints their results and errors
 // to out. All programs share one environment. A program that is incomplete at
 // the end of a line continues on the next one; an empty line gives up on it.
+// Ctrl-C stops a running program, and everything defined so far remains.
 //
 // The error is non-nil only if reading or writing fails.
 func Run(in io.Reader, out io.Writer) error {
@@ -84,7 +86,9 @@ func (r *repl) run(src string) error {
 		_, err := fmt.Fprintln(r.out, err)
 		return err
 	}
+	release := interrupt.Watch(r.eval.Interrupt)
 	value, err := r.eval.Run(program, r.env)
+	release()
 	if err != nil {
 		_, err := fmt.Fprintln(r.out, err)
 		return err
