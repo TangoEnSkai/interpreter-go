@@ -128,35 +128,6 @@ func (a *Array) Push(x Object) *Array {
 // Rest returns an array without the first element of a, which must not be empty.
 func (a *Array) Rest() *Array { return &Array{Elements: a.Elements[1:], free: a.free} }
 
-// Hash maps scalar keys to values and remembers the order in which the keys
-// were added.
-type Hash struct {
-	keys   []Object
-	values map[Object]Object
-}
-
-// NewHash returns an empty hash.
-func NewHash() *Hash { return &Hash{values: map[Object]Object{}} }
-
-// Set adds an entry. It is meant for building a hash; do not call it once the
-// hash is visible to the program. The key must be a scalar.
-func (h *Hash) Set(key, value Object) {
-	if _, ok := h.values[key]; !ok {
-		h.keys = append(h.keys, key)
-	}
-	h.values[key] = value
-}
-
-// Get returns the value for a scalar key.
-func (h *Hash) Get(key Object) (Object, bool) {
-	v, ok := h.values[key]
-	return v, ok
-}
-
-// Keys returns the keys in insertion order. The caller must not modify the
-// result.
-func (h *Hash) Keys() []Object { return h.keys[:len(h.keys):len(h.keys)] }
-
 // Limits on what Inspect shows. Values can share parts, so the text of a value
 // may be exponentially larger than the value itself.
 const (
@@ -197,13 +168,14 @@ func inspect(b *strings.Builder, o Object, depth int) {
 		b.WriteByte(']')
 	case *Hash:
 		b.WriteByte('{')
-		for i, key := range o.keys {
+		for i, key := range o.Keys() {
 			if i > 0 {
 				b.WriteString(", ")
 			}
 			inspect(b, key, depth+1)
 			b.WriteString(": ")
-			inspect(b, o.values[key], depth+1)
+			value, _ := o.Get(key)
+			inspect(b, value, depth+1)
 		}
 		b.WriteByte('}')
 	case *Function:

@@ -20,7 +20,7 @@ func init() {
 		case *object.Array:
 			return object.Integer(len(arg.Elements)), nil
 		case *object.Hash:
-			return object.Integer(len(arg.Keys())), nil
+			return object.Integer(arg.Len()), nil
 		}
 		return nil, unexpected(args[0], "a string, an array or a hash")
 	})
@@ -51,6 +51,16 @@ func init() {
 			return nil, unexpected(args[0], "a hash")
 		}
 		return &object.Array{Elements: hash.Keys()}, nil
+	})
+	register("set", 3, func(args []object.Object) (object.Object, error) {
+		hash, ok := args[0].(*object.Hash)
+		if !ok {
+			return nil, unexpected(args[0], "a hash")
+		}
+		if !object.IsScalar(args[1]) {
+			return nil, fmt.Errorf("%s cannot be a hash key", args[1].Type())
+		}
+		return hash.Set(args[1], args[2]), nil
 	})
 	register("str", 1, func(args []object.Object) (object.Object, error) {
 		s := object.Display(args[0])

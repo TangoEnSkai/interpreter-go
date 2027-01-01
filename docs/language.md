@@ -49,7 +49,8 @@ Two statements on one line need a semicolon between them.
 | hash | `{"a": 1, 2: "b"}` | keys are integers, booleans, strings or null; entries keep their order |
 | function | `fn(a, b) { a + b }` | |
 
-Values are immutable. A name can be defined again, but the value it had does not change.
+Values are immutable. A name can be defined again, but the value it had does not change. Functions such as `push` and
+`set` return a new value instead. That is fast, because the new value shares what it has in common with the old one.
 
 A trailing comma is allowed in arrays, hashes, parameters and arguments.
 
@@ -180,6 +181,7 @@ is null, not an error.
 | `rest(array)` | the array without its first element; null if it is empty |
 | `push(array, x)` | a new array with `x` added at the end |
 | `keys(hash)` | an array of the keys, in the order in which they were added |
+| `set(hash, key, x)` | a new hash in which `key` has the value `x` |
 | `str(x)` | `x` as text; a string is returned unchanged |
 | `puts(x, ...)` | prints every argument on a line of its own; returns null |
 
@@ -187,6 +189,7 @@ is null, not an error.
 len("héllo")            // => 5
 rest([1, 2, 3])         // => [2, 3]
 keys({"b": 1, "a": 2})  // => ["b", "a"]
+set({"a": 1}, "b", 2)   // => {"a": 1, "b": 2}
 "n = " + str(42)        // => "n = 42"
 ```
 
@@ -203,7 +206,7 @@ The first runtime error ends the program. There is no way to catch it.
 
 ## Differences from Monkey
 
-- Added: `<= >= && || %`, `else if`, `null`, comments, string escapes, `keys` and `str`
+- Added: `<= >= && || %`, `else if`, `null`, comments, string escapes, `keys`, `set` and `str`
 - The end of a line ends a statement
 - Blocks have their own scope
 - Comparing two arrays, hashes or functions is an error instead of false

@@ -227,7 +227,7 @@ func (e *Evaluator) evalHash(expr *ast.HashLiteral, env *object.Environment) (ob
 		if err != nil {
 			return nil, err
 		}
-		hash.Set(key, value)
+		hash = hash.Set(key, value)
 	}
 	return hash, nil
 }

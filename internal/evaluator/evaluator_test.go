@@ -115,6 +115,12 @@ func TestRun(t *testing.T) {
 		{"push without value", "push([])", "error 1:5: push: wrong number of arguments: want 2, got 1"},
 		{"keys", `keys({"b": 1, "a": 2})`, `["b", "a"]`},
 		{"keys of an array", "keys([])", "error 1:5: keys: argument must be a hash, not array"},
+		{"set", `let a = {"x": 1}; let b = set(a, "y", 2); let c = set(b, "x", 3); [a, b, c, len(a), len(c)]`, `[{"x": 1}, {"x": 1, "y": 2}, {"x": 3, "y": 2}, 1, 2]`},
+		{"set twice on the same hash", "let a = {1: 1}; let b = set(a, 2, 2); let c = set(a, 3, 3); [b, c, a]", "[{1: 1, 2: 2}, {1: 1, 3: 3}, {1: 1}]"},
+		{"set does not change earlier keys", "let a = {1: 1}; let b = set(a, 2, 2); let k = keys(b); let c = set(a, 3, 3); [k, keys(c)]", "[[1, 2], [1, 3]]"},
+		{"set with an array as key", "set({}, [1], 2)", "error 1:4: set: array cannot be a hash key"},
+		{"set on an array", "set([1], 0, 2)", "error 1:4: set: argument must be a hash, not array"},
+		{"set without value", "set({}, 1)", "error 1:4: set: wrong number of arguments: want 3, got 2"},
 		{"str", `[str(1), str("a"), str([1, "a"]), str(null)]`, `["1", "a", "[1, \"a\"]", "null"]`},
 		{"built-in names can be redefined", "let len = 5; len", "5"},
 		{"built-in value", "len", "builtin len"},
@@ -178,8 +184,10 @@ func TestRunawayPrograms(t *testing.T) {
 // lists had its own copy of the elements, they would take 800 MB.
 func TestGrowingListsAreCheap(t *testing.T) {
 	for name, src := range map[string]string{
-		"list":  "let go = fn(i, list) { if (i == 10000) { len(list) } else { go(i + 1, push(list, i)) } }; go(0, [])",
-		"queue": "let go = fn(i, list) { if (i == 10000) { len(list) } else { go(i + 1, rest(push(push(list, i), i))) } }; go(0, [])",
+		"list":    "let go = fn(i, list) { if (i == 10000) { len(list) } else { go(i + 1, push(list, i)) } }; go(0, [])",
+		"hash":    "let go = fn(i, h) { if (i == 10000) { len(h) } else { go(i + 1, set(h, i, i)) } }; go(0, {})",
+		"counter": "let go = fn(i, h) { if (h[i % 2000] == 4) { i } else { go(i + 1, set(h, i % 2000, i / 2000)) } }; go(0, {})",
+		"queue":   "let go = fn(i, list) { if (i == 10000) { len(list) } else { go(i + 1, rest(push(push(list, i), i))) } }; go(0, [])",
 	} {
 		t.Run(name, func(t *testing.T) {
 			var before, after runtime.MemStats
