@@ -12,6 +12,9 @@ import (
 // other values under the same names.
 var builtins = map[string]*object.Builtin{}
 
+// IsBuiltin reports whether name is that of a built-in function.
+func IsBuiltin(name string) bool { return builtins[name] != nil }
+
 func init() {
 	register("len", 1, func(args []object.Object) (object.Object, error) {
 		switch arg := args[0].(type) {

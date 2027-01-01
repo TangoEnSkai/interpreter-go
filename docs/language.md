@@ -194,6 +194,9 @@ Built-in functions are ordinary names. A program can define them again.
 
 ## Errors and limits
 
+`gopher` looks for names that are defined nowhere before it runs a program, and reports all of them, even in code that
+would not run. At the prompt, they are only noticed when they are used, because they may be defined later.
+
 The first runtime error ends the program. There is no way to catch it.
 
 - Function calls and expressions can be nested about 100,000 levels deep while running, and expressions 10,000 levels

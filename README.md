@@ -77,7 +77,7 @@ The [language reference](docs/language.md) has the details, and [`examples/`](ex
 ## How it works
 
 ```
-source text ──lexer──▶ tokens ──parser──▶ syntax tree ──evaluator──▶ value
+source text ──lexer──▶ tokens ──parser──▶ syntax tree ──check──▶ syntax tree ──evaluator──▶ value
 ```
 
 | Package | Responsibility |
@@ -86,6 +86,7 @@ source text ──lexer──▶ tokens ──parser──▶ syntax tree ──
 | [`internal/lexer`](internal/lexer) | text to tokens |
 | [`internal/ast`](internal/ast) | the syntax tree |
 | [`internal/parser`](internal/parser) | tokens to syntax tree, syntax errors |
+| [`internal/check`](internal/check) | finds undefined names before a program runs |
 | [`internal/object`](internal/object) | values and scopes |
 | [`internal/evaluator`](internal/evaluator) | runs a syntax tree, built-in functions |
 | [`internal/repl`](internal/repl) | the interactive prompt |

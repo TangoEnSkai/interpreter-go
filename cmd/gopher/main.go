@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/TangoEnSkai/interpreter-go/internal/check"
 	"github.com/TangoEnSkai/interpreter-go/internal/evaluator"
 	"github.com/TangoEnSkai/interpreter-go/internal/interrupt"
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
@@ -34,6 +35,9 @@ const (
 
 	exitInterrupted = 130 // what shells report for a process that Ctrl-C ended
 )
+
+// maxErrors is the number of undefined names that are reported.
+const maxErrors = 10
 
 const usage = `usage: gopher            start an interactive prompt
        gopher file       run a program from a file ("-" for standard input)
@@ -94,6 +98,12 @@ func execute(name, src string, stdout, stderr io.Writer, printValue bool) int {
 	if errors.As(err, &syntaxErr) {
 		for _, e := range syntaxErr.Errors {
 			fail(stderr, exitError, fmt.Errorf("%s:%w", name, e))
+		}
+		return exitError
+	}
+	if undefined := check.Undefined(program, evaluator.IsBuiltin); len(undefined) > 0 {
+		for _, id := range undefined[:min(len(undefined), maxErrors)] {
+			fail(stderr, exitError, fmt.Errorf("%s:%s: undefined name %s", name, id.Pos(), id.Name))
 		}
 		return exitError
 	}

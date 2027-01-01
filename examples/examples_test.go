@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TangoEnSkai/interpreter-go/internal/check"
 	"github.com/TangoEnSkai/interpreter-go/internal/evaluator"
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
 	"github.com/TangoEnSkai/interpreter-go/internal/parser"
@@ -31,6 +32,9 @@ func TestExamples(t *testing.T) {
 			program, err := parser.Parse(string(src))
 			if err != nil {
 				t.Fatal(err)
+			}
+			for _, id := range check.Undefined(program, evaluator.IsBuiltin) {
+				t.Errorf("%s: undefined name %s", id.Pos(), id.Name)
 			}
 			var out strings.Builder
 			if _, err := evaluator.New(&out).Run(program, object.NewEnvironment(nil)); err != nil {

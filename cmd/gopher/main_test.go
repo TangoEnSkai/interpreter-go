@@ -18,7 +18,8 @@ func TestRun(t *testing.T) {
 	}
 	good := write("good.gopher", "puts(\"hi\")\n1 + 1\n")
 	syntax := write("syntax.gopher", "let 1\nlet 2\n")
-	runtime := write("runtime.gopher", "puts(1)\nputs(x)\n")
+	runtime := write("runtime.gopher", "puts(1)\nputs(1 / 0)\n")
+	undefined := write("undefined.gopher", "puts(1)\nlet f = fn(x) { if (x) { typo } else { xx } }\n")
 	missing := filepath.Join(dir, "missing.gopher")
 
 	tests := []struct {
@@ -41,7 +42,14 @@ func TestRun(t *testing.T) {
 		{name: "syntax errors", args: []string{syntax}, status: exitError,
 			stderr: syntax + ":1:5: expected identifier, found 1\n" + syntax + ":2:5: expected identifier, found 2\n"},
 		{name: "runtime error after output", args: []string{runtime}, status: exitError, stdout: "1\n",
-			stderr: runtime + ":2:6: undefined name x\n"},
+			stderr: runtime + ":2:8: division by zero\n"},
+		{name: "undefined names", args: []string{undefined}, status: exitError,
+			stderr: undefined + ":2:26: undefined name typo\n" + undefined + ":2:40: undefined name xx\n"},
+		{name: "many undefined names", args: []string{"-e", strings.Repeat("x;", 100)}, status: exitError,
+			stderr: "-e:1:19: undefined name x\n"},
+		{name: "name used too early", args: []string{"-e", "puts(x); let x = 1"}, status: exitError, stderr: "-e:1:6: undefined name x\n"},
+		{name: "names defined later at the prompt", stdin: "let f = fn() { g() }\nlet g = fn() { 1 }\nf()\n", interactive: true,
+			stdout: "ʕ◔ϖ◔ʔ >> ʕ◔ϖ◔ʔ >> ʕ◔ϖ◔ʔ >> 1\nʕ◔ϖ◔ʔ >> \n"},
 		{name: "error in code", args: []string{"-e", "1 / 0"}, status: exitError, stderr: "-e:1:3: division by zero\n"},
 		{name: "error in pipe", stdin: "(", status: exitError, stderr: "stdin:1:2: expected an expression"},
 
