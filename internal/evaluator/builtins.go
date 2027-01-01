@@ -24,30 +24,26 @@ func init() {
 		}
 		return nil, unexpected(args[0], "a string, an array or a hash")
 	})
-	registerArray("first", 1, func(elems, _ []object.Object) object.Object {
-		if len(elems) == 0 {
+	registerArray("first", 1, func(array *object.Array, _ []object.Object) object.Object {
+		if len(array.Elements) == 0 {
 			return object.Null{}
 		}
-		return elems[0]
+		return array.Elements[0]
 	})
-	registerArray("last", 1, func(elems, _ []object.Object) object.Object {
-		if len(elems) == 0 {
+	registerArray("last", 1, func(array *object.Array, _ []object.Object) object.Object {
+		if len(array.Elements) == 0 {
 			return object.Null{}
 		}
-		return elems[len(elems)-1]
+		return array.Elements[len(array.Elements)-1]
 	})
-	registerArray("rest", 1, func(elems, _ []object.Object) object.Object {
-		if len(elems) == 0 {
+	registerArray("rest", 1, func(array *object.Array, _ []object.Object) object.Object {
+		if len(array.Elements) == 0 {
 			return object.Null{}
 		}
-		// Arrays are immutable, so the result can share the elements.
-		return &object.Array{Elements: elems[1:]}
+		return array.Rest()
 	})
-	registerArray("push", 2, func(elems, args []object.Object) object.Object {
-		pushed := make([]object.Object, len(elems)+1)
-		copy(pushed, elems)
-		pushed[len(elems)] = args[1]
-		return &object.Array{Elements: pushed}
+	registerArray("push", 2, func(array *object.Array, args []object.Object) object.Object {
+		return array.Push(args[1])
 	})
 	register("keys", 1, func(args []object.Object) (object.Object, error) {
 		hash, ok := args[0].(*object.Hash)
@@ -87,13 +83,13 @@ func register(name string, params int, fn func(args []object.Object) (object.Obj
 }
 
 // registerArray adds a built-in function whose first argument is an array.
-func registerArray(name string, params int, fn func(elems, args []object.Object) object.Object) {
+func registerArray(name string, params int, fn func(array *object.Array, args []object.Object) object.Object) {
 	register(name, params, func(args []object.Object) (object.Object, error) {
 		array, ok := args[0].(*object.Array)
 		if !ok {
 			return nil, unexpected(args[0], "an array")
 		}
-		return fn(array.Elements, args), nil
+		return fn(array, args), nil
 	})
 }
 

@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -168,6 +169,27 @@ func TestRunawayPrograms(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got, _ := run(t, tt.src); !strings.Contains(got, tt.want) {
 				t.Errorf("got %.200s, want an error containing %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// Every call below still holds the list it was called with. If each of these
+// lists had its own copy of the elements, they would take 800 MB.
+func TestGrowingListsAreCheap(t *testing.T) {
+	for name, src := range map[string]string{
+		"list":  "let go = fn(i, list) { if (i == 10000) { len(list) } else { go(i + 1, push(list, i)) } }; go(0, [])",
+		"queue": "let go = fn(i, list) { if (i == 10000) { len(list) } else { go(i + 1, rest(push(push(list, i), i))) } }; go(0, [])",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			if got, _ := run(t, src); got != "10000" {
+				t.Errorf("got %s, want 10000", got)
+			}
+			runtime.ReadMemStats(&after)
+			if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 100 {
+				t.Errorf("allocated %d MB, want less than 100", mb)
 			}
 		})
 	}
