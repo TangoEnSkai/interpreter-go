@@ -210,6 +210,7 @@ func TestTailCalls(t *testing.T) {
 		"at the top level":             {"let f = fn(x) { x * 2 }; return f(21)", "42"},
 		"in an if at the top level":    {"let f = fn(x) { x * 2 }; if (true) { f(21) }", "42"},
 		"as an argument":               {"let f = fn(x) { x * 2 }; fn() { f(f(f(1))) }()", "8"},
+		"only the last statement":      {"let f = fn(x) { 1 / x }; fn() { f(0); 5 }()", "error 1:19: division by zero"},
 		"before the last statement":    {"let f = fn(x) { x * 2 }; fn() { f(1); if (true) { f(2) }; 5 }()", "5"},
 		"built-in function":            {"fn() { len([1, 2]) }()", "2"},
 		"wrong number of arguments":    {"let f = fn(x) { x }; fn() { f() }()", "error 1:30: wrong number of arguments: want 1, got 0"},
