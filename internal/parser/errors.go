@@ -9,8 +9,9 @@ import (
 
 // Error is a single problem in the source text.
 type Error struct {
-	Pos token.Pos
-	Msg string
+	Pos  token.Pos
+	Msg  string
+	Hint string // what to do instead, for some typical mistakes, or ""
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Pos, e.Msg) }

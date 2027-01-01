@@ -2,6 +2,7 @@ package parser
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,5 +206,57 @@ func TestPositions(t *testing.T) {
 		if got := tt.node.Pos(); got != tt.want {
 			t.Errorf("position of %s = %s, want %s", tt.node, got, tt.want)
 		}
+	}
+}
+
+func TestHints(t *testing.T) {
+	const (
+		loops  = "there are no loops. A function repeats something by calling itself."
+		define = "to define a name, write let x = ..."
+		change = "values never change. set(hash, key, x) returns a new hash."
+		equals = "to compare two values, use ==."
+	)
+	for _, tt := range []struct {
+		src  string
+		want []string // hints of all errors
+	}{
+		{"for (let i = 0; i < 3; i = i + 1) {\nputs(i)\n}", []string{loops}},
+		{"for i in list {\nputs(i)\n}\nx = 1", []string{loops, define}},
+		{"while (x < 3) {\nx = x + 1\n}", []string{loops}},
+		{"while (x = 3) { 1 }", []string{loops}},
+		{"fn() { for (let i = 0; i < 3; i = i + 1) { 1 } }; x = 1", []string{loops, define}},
+		{"fn() {\nfor (let i = 0; i < 3; i = i + 1) { 1 }\nx = 1\n}", []string{loops, define}},
+		{"let while = 1; x = 1", []string{define}},
+		{"while(fn() { x = 1 })", []string{define}},
+		{"while(1) + fn() { 1 } 2", []string{loops}},
+		{"x = 1", []string{define}},
+		{"h[1] = 1", []string{change}},
+		{"f(1) = 1", []string{""}},
+		{"if (x = 1) { 2 }", []string{equals}},
+		{"(x 1)", []string{""}},
+		{"x 1", []string{""}},
+		{"let x = y = 1", []string{""}},
+		{"f(x = 1)", []string{""}},
+	} {
+		_, err := Parse(tt.src)
+		var syntaxErr *SyntaxError
+		if !errors.As(err, &syntaxErr) {
+			t.Errorf("%s: got error %v, want a syntax error", tt.src, err)
+			continue
+		}
+		var got []string
+		for _, e := range syntaxErr.Errors {
+			got = append(got, e.Hint)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s\n got hints %q (%v)\nwant %q", tt.src, got, err, tt.want)
+		}
+	}
+}
+
+func TestParseFrom(t *testing.T) {
+	_, err := ParseFrom("1\nlet 2", 10)
+	if err == nil || err.Error() != "11:5: expected identifier, found 2" {
+		t.Errorf("got error %v, want it on line 11", err)
 	}
 }

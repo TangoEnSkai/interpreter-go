@@ -12,6 +12,7 @@ import (
 	"github.com/TangoEnSkai/interpreter-go/internal/interrupt"
 	"github.com/TangoEnSkai/interpreter-go/internal/object"
 	"github.com/TangoEnSkai/interpreter-go/internal/parser"
+	"github.com/TangoEnSkai/interpreter-go/internal/report"
 )
 
 const (
@@ -24,6 +25,9 @@ const (
 // the end of a line continues on the next one; an empty line gives up on it.
 // Ctrl-C stops a running program, and everything defined so far remains.
 //
+// The line numbers in errors count all lines of the input, because an error can
+// be in a function that was defined earlier.
+//
 // The error is non-nil only if reading or writing fails.
 func Run(in io.Reader, out io.Writer) error {
 	r := &repl{
@@ -31,6 +35,7 @@ func Run(in io.Reader, out io.Writer) error {
 		out:  out,
 		env:  object.NewEnvironment(nil),
 		eval: evaluator.New(out),
+		line: 1,
 	}
 	for {
 		src, err := r.read()
@@ -55,6 +60,9 @@ type repl struct {
 	out  io.Writer
 	env  *object.Environment
 	eval *evaluator.Evaluator
+
+	text strings.Builder // everything that was read
+	line int             // number of the next line
 }
 
 // read prompts for a program and returns its text. At the end of the input it
@@ -81,16 +89,19 @@ func (r *repl) read() (string, error) {
 // run executes a program and prints its value, unless it is null. Errors in the
 // program are printed as well; the returned error is about writing to out.
 func (r *repl) run(src string) error {
-	program, err := parser.Parse(src)
+	r.text.WriteString(src)
+	source := report.Source{Text: r.text.String()}
+	program, err := parser.ParseFrom(src, r.line)
+	r.line += strings.Count(src, "\n")
 	if err != nil {
-		_, err := fmt.Fprintln(r.out, err)
+		_, err := io.WriteString(r.out, source.Error(err))
 		return err
 	}
 	release := interrupt.Watch(r.eval.Interrupt)
 	value, err := r.eval.Run(program, r.env)
 	release()
 	if err != nil {
-		_, err := fmt.Fprintln(r.out, err)
+		_, err := io.WriteString(r.out, source.Error(err))
 		return err
 	}
 	if value == (object.Null{}) {

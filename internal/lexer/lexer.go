@@ -21,9 +21,9 @@ type Lexer struct {
 	pos    token.Pos // position of the next character
 }
 
-// New returns a Lexer for input.
-func New(input string) *Lexer {
-	return &Lexer{input: input, pos: token.Pos{Line: 1, Column: 1}}
+// New returns a Lexer for input, whose first line has the given number.
+func New(input string, line int) *Lexer {
+	return &Lexer{input: input, pos: token.Pos{Line: line, Column: 1}}
 }
 
 // operators lists the operators and delimiters. The two-character ones are

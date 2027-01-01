@@ -68,3 +68,4 @@ jobs:
           cache: false
       - run: go test -run '^$' -fuzz FuzzParse -fuzztime 20s -fuzzminimizetime 10x ./internal/parser
       - run: go test -run '^$' -fuzz FuzzRun -fuzztime 20s -fuzzminimizetime 10x ./internal/evaluator
+      - run: go test -run '^$' -fuzz FuzzError -fuzztime 10s -fuzzminimizetime 10x ./internal/report

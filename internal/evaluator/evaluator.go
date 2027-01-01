@@ -27,6 +27,17 @@ const (
 type Error struct {
 	Pos token.Pos
 	Err error
+	// Calls lists the calls that were active, the latest first.
+	Calls []Call
+}
+
+// Call is a call of a function that is written in Gopher.
+type Call struct {
+	Name string // as it is written in the call, or "" for other expressions
+	Pos  token.Pos
+	// Replaced counts the calls between this one and the next one in the list.
+	// They are not known anymore, because tail calls have replaced them.
+	Replaced int
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%s: %v", e.Pos, e.Err) }
@@ -51,6 +62,7 @@ func (*returnSignal) Error() string { return "return outside of a function" }
 // without using up the stack. Only code that asks for it, with the parameter
 // tail, has to expect a tailCall as a value.
 type tailCall struct {
+	expr *ast.CallExpression
 	fn   *object.Function
 	args []object.Object
 }
@@ -83,7 +95,7 @@ func (e *Evaluator) Run(program *ast.Program, env *object.Environment) (object.O
 	e.interrupted.Store(false)
 	value, err := result(e.evalStatements(program.Statements, env, false))
 	if call, ok := value.(*tailCall); ok { // return f(x)
-		return e.apply(call.fn, call.args)
+		return e.apply(call.expr, call.fn, call.args)
 	}
 	return value, err
 }
@@ -393,28 +405,44 @@ func (e *Evaluator) evalCall(expr *ast.CallExpression, env *object.Environment, 
 			return nil, errorAt(expr, "wrong number of arguments: want %d, got %d", len(params), len(args))
 		}
 		if tail {
-			return &tailCall{fn, args}, nil
+			return &tailCall{expr, fn, args}, nil
 		}
-		return e.apply(fn, args)
+		return e.apply(expr, fn, args)
 	}
 	return nil, errorAt(expr, "%s is not a function", callee.Type())
 }
 
-// apply calls a function, and then the one whose call is its result, if any, and
-// so on. The number of arguments has to be right.
-func (e *Evaluator) apply(fn *object.Function, args []object.Object) (object.Object, error) {
-	for {
+// apply makes the call expr of a function, and then the one that is the result of
+// that function, if any, and so on. The number of arguments has to be right.
+func (e *Evaluator) apply(expr *ast.CallExpression, fn *object.Function, args []object.Object) (object.Object, error) {
+	latest := expr
+	for tailCalls := 0; ; tailCalls++ {
 		scope := object.NewEnvironment(fn.Env)
 		for i, param := range fn.Literal.Parameters {
 			scope.Set(param.Name, args[i])
 		}
 		value, err := result(e.evalStatements(fn.Literal.Body.Statements, scope, true))
+		var evalErr *Error
+		if errors.As(err, &evalErr) {
+			if tailCalls > 0 {
+				evalErr.Calls = append(evalErr.Calls, newCall(latest, tailCalls-1))
+			}
+			evalErr.Calls = append(evalErr.Calls, newCall(expr, 0))
+		}
 		call, ok := value.(*tailCall)
 		if err != nil || !ok {
 			return value, err
 		}
-		fn, args = call.fn, call.args
+		latest, fn, args = call.expr, call.fn, call.args
 	}
+}
+
+func newCall(expr *ast.CallExpression, replaced int) Call {
+	call := Call{Pos: expr.Pos(), Replaced: replaced}
+	if name, ok := expr.Function.(*ast.Identifier); ok {
+		call.Name = name.Name
+	}
+	return call
 }
 
 // evalIndex evaluates left[index]. A missing element is null.

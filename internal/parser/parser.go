@@ -56,8 +56,12 @@ var precedences = map[token.Type]int{
 
 // Parse parses a program. If the source has syntax errors, the returned error
 // is a *SyntaxError.
-func Parse(src string) (*ast.Program, error) {
-	p := &parser{lex: lexer.New(src)}
+func Parse(src string) (*ast.Program, error) { return ParseFrom(src, 1) }
+
+// ParseFrom is like Parse for a program that continues a longer text. The first
+// line of src has the given number.
+func ParseFrom(src string, line int) (*ast.Program, error) {
+	p := &parser{lex: lexer.New(src, line)}
 	p.next()
 
 	program := &ast.Program{Statements: p.parseStatements(token.EOF)}
@@ -78,6 +82,8 @@ type parser struct {
 	// bracketed is true directly inside ( ), [ ] or a hash literal. There a
 	// newline cannot end a statement, so expressions may span lines freely.
 	bracketed bool
+	// loop is true in a statement that starts like a loop in other languages.
+	loop bool
 
 	errors     []*Error
 	incomplete bool // the first error is that the input ended too early
@@ -89,27 +95,51 @@ type bailout struct{}
 
 // fail records an error and abandons the current statement.
 func (p *parser) fail(pos token.Pos, format string, args ...any) {
+	p.failWith(&Error{Pos: pos, Msg: fmt.Sprintf(format, args...)})
+}
+
+func (p *parser) failWith(err *Error) {
 	if len(p.errors) < maxErrors {
-		p.errors = append(p.errors, &Error{Pos: pos, Msg: fmt.Sprintf(format, args...)})
+		p.errors = append(p.errors, err)
 	}
 	panic(bailout{})
 }
 
-// failExpected reports that the next token is not what the grammar requires.
-func (p *parser) failExpected(want string) {
+// failExpected reports that the next token is not what the grammar requires. The
+// hint is for the case that the token is =, and can be empty.
+func (p *parser) failExpected(want, assignHint string) {
+	found := string(p.tok.Type)
 	switch p.tok.Type {
 	case token.EOF:
 		if len(p.errors) == 0 {
 			p.incomplete = true
 		}
-		p.fail(p.tok.Pos, "expected %s, found %s", want, p.tok.Type)
 	case token.ILLEGAL:
 		p.fail(p.tok.Pos, "%s", p.tok.Literal)
 	case token.IDENT, token.INT:
-		p.fail(p.tok.Pos, "expected %s, found %s", want, p.tok.Literal)
-	default:
-		p.fail(p.tok.Pos, "expected %s, found %s", want, p.tok.Type)
+		found = p.tok.Literal
 	}
+	err := &Error{Pos: p.tok.Pos, Msg: fmt.Sprintf("expected %s, found %s", want, found)}
+	switch {
+	case p.loop:
+		err.Hint = "there are no loops. A function repeats something by calling itself."
+	case p.tok.Type == token.ASSIGN:
+		err.Hint = assignHint
+	}
+	p.failWith(err)
+}
+
+// assignHint returns what to do instead of assigning something to the statement.
+func assignHint(stmt ast.Statement) string {
+	if stmt, ok := stmt.(*ast.ExpressionStatement); ok {
+		switch target := stmt.Value.(type) {
+		case *ast.Identifier:
+			return fmt.Sprintf("to define a name, write let %s = ...", target.Name)
+		case *ast.IndexExpression:
+			return "values never change. set(hash, key, x) returns a new hash."
+		}
+	}
+	return ""
 }
 
 // next consumes a token and returns it.
@@ -123,7 +153,11 @@ func (p *parser) next() token.Token {
 
 func (p *parser) expect(t token.Type) token.Token {
 	if p.tok.Type != t {
-		p.failExpected(string(t))
+		hint := ""
+		if t == token.RPAREN { // if (x = 1)
+			hint = "to compare two values, use ==."
+		}
+		p.failExpected(string(t), hint)
 	}
 	return p.next()
 }
@@ -172,7 +206,8 @@ func (p *parser) parseStatements(end token.Type) []ast.Statement {
 // empty statement, and after a syntax error, in which case the parser is
 // positioned at the start of the next statement.
 func (p *parser) parseStatement(end token.Type) (stmt ast.Statement) {
-	depth, bracketed, start := p.depth, p.bracketed, p.count
+	depth, bracketed, loop, start := p.depth, p.bracketed, p.loop, p.count
+	p.loop = p.tok.Type == token.IDENT && (p.tok.Literal == "for" || p.tok.Literal == "while")
 	defer func() {
 		switch r := recover(); r.(type) {
 		case nil:
@@ -183,6 +218,7 @@ func (p *parser) parseStatement(end token.Type) (stmt ast.Statement) {
 		default:
 			panic(r)
 		}
+		p.loop = loop
 	}()
 
 	switch p.tok.Type {
@@ -206,7 +242,7 @@ func (p *parser) parseStatement(end token.Type) (stmt ast.Statement) {
 	}
 
 	if !p.accept(token.SEMICOLON) && !p.atStatementEnd() {
-		p.failExpected("; or a new line")
+		p.failExpected("; or a new line", assignHint(stmt))
 	}
 	return stmt
 }
@@ -238,7 +274,7 @@ func (p *parser) synchronize(end token.Type, start int) {
 			}
 			open = max(open-1, 0)
 		case token.SEMICOLON:
-			if open == 0 {
+			if open == 0 && !p.loop { // for (let i = 0; i < 3; i = i + 1)
 				p.next()
 				return
 			}
@@ -314,7 +350,7 @@ func (p *parser) parseOperand() ast.Expression {
 	case token.FUNCTION:
 		return p.parseFunction()
 	}
-	p.failExpected("an expression")
+	p.failExpected("an expression", "")
 	return nil
 }
 
@@ -335,7 +371,7 @@ func (p *parser) parseList(open, end token.Type, item func()) {
 		for !p.accept(end) {
 			item()
 			if !p.accept(token.COMMA) && p.tok.Type != end {
-				p.failExpected(", or " + string(end))
+				p.failExpected(", or "+string(end), "")
 			}
 		}
 	})

@@ -23,6 +23,6 @@ The operands of `&&` and `||` are not in tail position, because their value has 
 - Recursion with an accumulator runs in constant memory, and can replace every loop.
 - A function that calls itself forever in tail position never fails. Ctrl-C has to stop it, and `Evaluator.MaxSteps`
   where nobody can press it. Other runaway recursion still reports an error.
-- Functions that have ended cannot appear in error messages. If `f` ends with a call of `g`, an error in `g` does not
-  show that `f` was involved.
+- Error messages cannot list the calls of functions that have ended. They show the first and the last one of a chain of
+  tail calls, and how many were in between.
 - Calls that are not in tail position work as before, at the same speed.
