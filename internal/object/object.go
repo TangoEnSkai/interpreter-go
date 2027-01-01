@@ -44,9 +44,15 @@ type (
 
 // Compound values.
 type (
-	// Array is a list of values.
+	// Array is a list of values. Its elements must not be modified. Push and
+	// Rest make new arrays that share them.
 	Array struct {
 		Elements []Object
+
+		// free is the number of unused places at the end of the storage that
+		// holds the elements. All arrays in the same storage share the counter.
+		// It is nil if the storage has no room, or is not known to have any.
+		free *int
 	}
 
 	// Function is a function defined in the program, together with the
@@ -100,6 +106,26 @@ func IsScalar(o Object) bool {
 // Truthy reports whether o counts as true in a condition. Only false and null
 // do not.
 func Truthy(o Object) bool { return o != Boolean(false) && o != Null{} }
+
+// Push returns an array with the elements of a, followed by x.
+//
+// If a reaches up to the free places of its storage, x goes there. Otherwise
+// another array has already used them, and the elements are copied to a new
+// storage with some room. Adding many elements one by one therefore takes linear
+// time and memory, even while the program still holds all the shorter arrays.
+func (a *Array) Push(x Object) *Array {
+	n := len(a.Elements)
+	if a.free != nil && *a.free > 0 && *a.free == cap(a.Elements)-n {
+		*a.free--
+		return &Array{Elements: append(a.Elements, x), free: a.free}
+	}
+	elements := append(a.Elements[:n:n], x) // append copies, because there is no capacity left
+	free := cap(elements) - len(elements)
+	return &Array{Elements: elements, free: &free}
+}
+
+// Rest returns an array without the first element of a, which must not be empty.
+func (a *Array) Rest() *Array { return &Array{Elements: a.Elements[1:], free: a.free} }
 
 // Hash maps scalar keys to values and remembers the order in which the keys
 // were added.
