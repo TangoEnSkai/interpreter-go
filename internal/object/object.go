@@ -3,6 +3,7 @@ package object
 
 import (
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -119,7 +120,7 @@ func (a *Array) Push(x Object) *Array {
 		*a.free--
 		return &Array{Elements: append(a.Elements, x), free: a.free}
 	}
-	elements := append(a.Elements[:n:n], x) // append copies, because there is no capacity left
+	elements := append(slices.Clip(a.Elements), x) // append copies, because there is no capacity left
 	free := cap(elements) - len(elements)
 	return &Array{Elements: elements, free: &free}
 }
