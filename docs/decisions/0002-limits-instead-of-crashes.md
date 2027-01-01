@@ -1,6 +1,6 @@
 # ADR-0002: Enforce limits instead of running out of stack or memory
 
-- Status: Accepted
+- Status: Accepted. [ADR-0005](0005-tail-calls.md) lifts the limit for calls in tail position.
 - Date: 2026-12-23
 
 ## Context

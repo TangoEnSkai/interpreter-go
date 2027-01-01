@@ -141,6 +141,23 @@ let sum = fn(list) { if (len(list) == 0) { 0 } else { first(list) + sum(rest(lis
 sum([1, 2, 3, 4])       // => 10
 ```
 
+### Tail calls
+
+Every active call needs some memory, so `sum` above fails for very long lists. This does not apply to a call whose value
+is the result of the function, because the function has nothing left to do. Such a call replaces the function instead of
+adding to it, and can be repeated without a limit:
+
+```gopher
+let sum = fn(list, total) { if (len(list) == 0) { total } else { sum(rest(list), total + first(list)) } }
+sum([1, 2, 3, 4], 0)    // => 10
+
+let count = fn(i, n) { if (i == n) { i } else { count(i + 1, n) } }
+count(0, 200000)        // => 200000
+```
+
+This works for a call that is the last statement of a function or of an `if` there, and for the value of `return`. It
+does not work for `1 + f(x)`, where the addition remains, or for `a && f(x)`, whose result has to become a boolean.
+
 ## Indexing
 
 Arrays and strings are indexed by integers from 0, strings by character. Hashes are indexed by key. A missing element
@@ -180,7 +197,8 @@ Built-in functions are ordinary names. A program can define them again.
 The first runtime error ends the program. There is no way to catch it.
 
 - Function calls and expressions can be nested about 100,000 levels deep while running, and expressions 10,000 levels
-  deep in the source text. A function call usually takes three to five levels.
+  deep in the source text. A function call usually takes three to five levels, and a [tail call](#tail-calls) none.
+- A program can run forever. Ctrl-C stops it.
 - A string can be at most 16 MiB long.
 
 ## Differences from Monkey
@@ -190,3 +208,4 @@ The first runtime error ends the program. There is no way to catch it.
 - Blocks have their own scope
 - Comparing two arrays, hashes or functions is an error instead of false
 - `return` inside an operand or an argument leaves the function, as it does anywhere else
+- Recursion in tail position has no limit
