@@ -8,19 +8,22 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run before it. Every commit on master
+# has a group of its own, so that it is always tested.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false # no dependencies, so there is no go.sum to key on
@@ -28,23 +31,38 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
-  lint:
+  coverage:
     runs-on: ubuntu-latest
+    env:
+      MIN_COVERAGE: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
-      - uses: golangci/golangci-lint-action@v8
+      - run: go test -coverpkg=./... -coverprofile=coverage.out ./...
+      - run: |
+          go tool cover -func=coverage.out | tee coverage.txt
+          awk -v min="$MIN_COVERAGE" '$1 == "total:" { found = 1; if ($3 + 0 < min) { print "The coverage is below " min "%."; exit 1 } } END { if (!found) exit 1 }' coverage.txt
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          version: v2.5.0
+          go-version-file: go.mod
+          cache: false
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16.0
 
   fuzz:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
